@@ -82,7 +82,7 @@ define_class!(
             unsafe { msg_send![super(this), init] }
         }
 
-        // Guardado clásico, como en Windows: al cerrar con cambios, pregunta.
+        // Guardado clásico: al cerrar con cambios, pregunta.
         // SAFETY: firma de `+ (BOOL)autosavesInPlace`.
         #[unsafe(method(autosavesInPlace))]
         fn autosaves_in_place() -> bool {
@@ -153,7 +153,7 @@ define_class!(
             let first_time = !self.ivars().shown.replace(true);
             if first_time {
                 if let Some(editor) = self.ivars().editor.borrow().as_ref() {
-                    // Como el Bloc de notas: el cursor empieza al principio del archivo.
+                    // El cursor empieza al principio del archivo.
                     let start = NSRange::new(0, 0);
                     editor.window.makeFirstResponder(Some(&editor.text_view));
                     editor.text_view.setSelectedRange(start);
@@ -853,7 +853,7 @@ fn for_each_document(mtm: MainThreadMarker, f: impl Fn(&WinpadDocument)) {
     }
 }
 
-/// Hora y fecha cortas en el formato del sistema, como F5 en el Bloc de notas.
+/// Hora y fecha cortas en el formato del sistema (F5).
 fn date_time_stamp() -> String {
     let now = NSDate::now();
     let time = NSDateFormatter::new();

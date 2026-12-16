@@ -1,4 +1,4 @@
-//! Barra de formato, como la del Bloc de notas de Windows 11: estilo de párrafo, negrita,
+//! Barra de formato: estilo de párrafo, negrita,
 //! cursiva, tachado, listas, enlace y limpiar formato. Cada botón envía una acción por la
 //! cadena de respuesta; las atiende el documento.
 

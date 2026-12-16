@@ -1,8 +1,7 @@
 # winpad
 
-Bloc de notas al estilo del de Windows para macOS, escrito en Rust. Texto plano con
-pestañas, codificaciones y finales de línea de Windows, barra de estado y la barra de
-formato del Bloc de notas de Windows 11 (Markdown).
+Bloc de notas de texto plano para macOS, escrito en Rust. Pestañas, cualquier codificación
+y final de línea, barra de estado y una barra de formato con Markdown.
 
 > **Antes de instalar**, lee [qué hace winpad en tu Mac](#qué-hace-winpad-en-tu-mac). Va
 > en el sandbox de macOS, sin red ni telemetría, y no está firmado ni notarizado por Apple.
@@ -44,20 +43,20 @@ Nada más: winpad no tiene base de datos, caché ni registros propios.
 
 ### Cómo trata tus archivos
 
-- **Codificación**: detecta UTF-8, UTF-8 con BOM, UTF-16 (LE/BE) y ANSI (Windows-1252), y
+- **Codificación**: detecta UTF-8, UTF-8 con BOM, UTF-16 (LE/BE) y Windows-1252, y
   al guardar usa la misma. Puedes cambiarla en Formato › Codificación al guardar.
-- **Finales de línea**: detecta CRLF (Windows), LF (Unix) o CR, y al guardar usa el mismo.
+- **Finales de línea**: detecta CRLF, LF o CR, y al guardar usa el mismo.
 - **Sin cambios ocultos**: un archivo que abres y guardas sin tocar queda byte a byte igual
   (hay tests para cada codificación). Excepciones, siempre avisadas al abrir: finales de
   línea mezclados (se unifican), bytes no válidos (se ven como `�`) y archivos que parecen
   binarios.
 - **Nunca pierde caracteres en silencio**: si el texto tiene un carácter que la
-  codificación elegida no puede guardar (por ejemplo, un emoji en ANSI), winpad se niega a
+  codificación elegida no puede guardar (por ejemplo, un emoji en Windows-1252), winpad se niega a
   guardar, dice cuál y en qué línea, y el archivo queda intacto.
 - **Formato Markdown**: la barra de formato solo escribe marcas de texto visibles
   (`**negrita**`, `- lista`, `# Título`). El archivo sigue siendo texto plano: no se añade
   nada oculto. Puedes desactivarlo en Ver › Formato Markdown.
-- **UTF-16 sin BOM**: se guarda con BOM, como hace Windows.
+- **UTF-16 sin BOM**: se guarda con BOM, la forma más compatible.
 - **Tamaño máximo**: no abre archivos de más de 64 MB.
 
 ### APIs de Apple
@@ -209,8 +208,7 @@ atestación de procedencia. Detalles y cómo informar de una vulnerabilidad:
 
 ## Limitaciones conocidas
 
-- En la vista «Formateado», la línea del cursor muestra sus marcas (Windows las oculta
-  siempre). No hay tablas.
+- En la vista «Formateado», la línea del cursor muestra sus marcas. No hay tablas.
 - No hay menú «Abrir reciente» (sí en el menú del Dock).
 - Los documentos sin guardar no se conservan al salir: winpad pregunta antes.
 - La interfaz está solo en español.
@@ -221,7 +219,7 @@ atestación de procedencia. Detalles y cómo informar de una vulnerabilidad:
 1. Tablas.
 2. Menú «Abrir reciente».
 3. Reabrir con otra codificación (cuando la detección no acierta).
-4. Conservar las pestañas sin guardar entre sesiones, como Windows 11.
+4. Conservar las pestañas sin guardar entre sesiones.
 5. Interfaz en inglés.
 6. Firma con Developer ID de Apple y notarización.
 

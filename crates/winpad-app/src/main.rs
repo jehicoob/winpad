@@ -1,4 +1,4 @@
-//! winpad: un bloc de notas al estilo del de Windows para macOS.
+//! winpad: un bloc de notas de texto plano para macOS.
 //!
 //! Estructura: `winpad-core` hace toda la conversión de archivos (con tests); esta crate
 //! solo es la interfaz de AppKit: documento ([`document`]), ventana ([`editor`]), menús

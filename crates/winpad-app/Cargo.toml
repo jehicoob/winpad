@@ -1,6 +1,6 @@
 [package]
 name = "winpad"
-description = "Bloc de notas estilo Windows para macOS."
+description = "Bloc de notas de texto plano para macOS."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

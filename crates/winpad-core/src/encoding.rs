@@ -1,5 +1,5 @@
-//! Codificaciones de texto que entiende winpad: las mismas que ofrece el Bloc de notas
-//! de Windows. La detección prioriza no perder datos: Windows-1252 decodifica cualquier
+//! Codificaciones de texto que entiende winpad. La detección prioriza no perder datos:
+//! Windows-1252 decodifica cualquier
 //! secuencia de bytes y vuelve a producir exactamente los mismos bytes al guardar.
 
 use std::fmt;
@@ -14,11 +14,10 @@ const UTF16_SNIFF_BYTES: usize = 4096;
 pub enum Encoding {
     Utf8,
     Utf8Bom,
-    /// UTF-16 little endian; se guarda con BOM, como en Windows.
+    /// UTF-16 little endian; se guarda con BOM (lo más compatible).
     Utf16Le,
     /// UTF-16 big endian; se guarda con BOM.
     Utf16Be,
-    /// «ANSI» del Bloc de notas en sistemas occidentales.
     Windows1252,
 }
 
@@ -37,7 +36,7 @@ impl Encoding {
             Encoding::Utf8Bom => "UTF-8 con BOM",
             Encoding::Utf16Le => "UTF-16 LE",
             Encoding::Utf16Be => "UTF-16 BE",
-            Encoding::Windows1252 => "ANSI (Windows-1252)",
+            Encoding::Windows1252 => "Windows-1252",
         }
     }
 
@@ -214,7 +213,7 @@ fn sniff_utf16(bytes: &[u8]) -> Option<Encoding> {
 }
 
 /// Bytes 0x80–0x9F de Windows-1252. Los cinco sin definir (0x81, 0x8D, 0x8F, 0x90, 0x9D)
-/// se conservan como el control C1 del mismo valor, igual que Windows: así cualquier
+/// se conservan como el control C1 del mismo valor (como hace el sistema de origen): así cualquier
 /// archivo vuelve a guardarse byte a byte.
 const WINDOWS_1252_HIGH: [char; 32] = [
     '\u{20AC}', '\u{0081}', '\u{201A}', '\u{0192}', '\u{201E}', '\u{2026}', '\u{2020}', '\u{2021}',

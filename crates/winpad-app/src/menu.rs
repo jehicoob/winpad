@@ -1,4 +1,4 @@
-//! Barra de menús, en español y con los atajos del Bloc de notas adaptados a macOS.
+//! Barra de menús, en español.
 
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
@@ -168,7 +168,7 @@ pub fn install(app: &NSApplication, mtm: MainThreadMarker) {
 
     // Formato
     let format = Builder::new("Formato", mtm);
-    // Formato Markdown, como la barra de formato del Bloc de notas de Windows 11.
+    // Formato Markdown (lo mismo que la barra de formato).
     let styles = Builder::new("Estilo", mtm);
     for (title, level) in toolbar::PARAGRAPH_STYLES {
         let key = level.to_string();

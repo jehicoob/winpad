@@ -1,4 +1,4 @@
-//! Preferencias globales de la app (como en el Bloc de notas: ajuste de línea y barra de
+//! Preferencias globales de la app (ajuste de línea y barra de
 //! estado valen para todas las pestañas). Se guardan con `NSUserDefaults`, dentro del
 //! contenedor del sandbox.
 
@@ -75,7 +75,7 @@ pub fn set_font(name: &str, size: f64) {
 const SHOW_MARKS: &str = "showFormattingMarks";
 
 /// Mostrar las marcas de Markdown en todo el documento (por defecto, ocultas salvo en la
-/// línea del cursor, como la vista «Formateado» del Bloc de notas de Windows).
+/// línea del cursor: vista «Formateado»).
 pub fn show_marks() -> bool {
     defaults().boolForKey(&NSString::from_str(SHOW_MARKS))
 }

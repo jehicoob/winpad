@@ -1,4 +1,4 @@
-//! Formato al estilo del Bloc de notas de Windows 11: el texto se guarda como Markdown
+//! Barra de formato: el texto se guarda como Markdown
 //! plano (`**negrita**`, `- lista`, `# Título`) y la barra de formato solo inserta o quita
 //! esas marcas. Aquí está la lógica pura: ediciones (con desplazamientos UTF-16, como
 //! AppKit) y los tramos que la interfaz resalta. Nada de esto cambia la codificación ni

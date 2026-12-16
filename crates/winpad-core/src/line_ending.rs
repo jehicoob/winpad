@@ -13,9 +13,9 @@ impl LineEnding {
 
     pub fn label(self) -> &'static str {
         match self {
-            LineEnding::CrLf => "Windows (CRLF)",
-            LineEnding::Lf => "Unix (LF)",
-            LineEnding::Cr => "Mac clásico (CR)",
+            LineEnding::CrLf => "CRLF",
+            LineEnding::Lf => "LF",
+            LineEnding::Cr => "CR",
         }
     }
 

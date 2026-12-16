@@ -1,8 +1,8 @@
 //! Posiciones del editor. AppKit cuenta en unidades UTF-16; la barra de estado y «Ir a
-//! la línea» hablan de líneas y columnas desde 1, como el Bloc de notas.
+//! la línea» hablan de líneas y columnas desde 1.
 
 /// Línea y columna (desde 1) del desplazamiento `utf16_offset` en un texto con `\n`.
-/// La columna cuenta unidades UTF-16, igual que el Bloc de notas de Windows.
+/// La columna cuenta unidades UTF-16.
 pub fn line_col(text: &str, utf16_offset: usize) -> (usize, usize) {
     let (mut line, mut col, mut seen) = (1, 1, 0);
     for c in text.chars() {

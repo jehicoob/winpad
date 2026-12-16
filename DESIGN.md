@@ -1,13 +1,14 @@
 # winpad — decisiones de diseño
 
-**Estado:** dirección inicial decidida con el usuario el 2026-12-15 (bloc de notas estilo
-Windows, con pestañas en la v0.1 y la barra de formato del Bloc de notas de Windows 11).
+**Estado:** dirección inicial decidida con el usuario el 2026-12-15 (bloc de notas de texto
+plano con pestañas en la v0.1 y barra de formato). El 2026-12-16 el usuario decidió no
+mencionar productos ni marcas de terceros en ningún texto: winpad se explica por lo que hace.
 
 ## Principios
 
-- **Comportamiento de Windows, aspecto de macOS.** Se replica cómo funciona el Bloc de notas
-  (pestañas, F5, barra de estado, codificaciones, barra de formato), con controles nativos
-  de AppKit. No se copian iconos, nombre ni marca de Microsoft.
+- **Un bloc de notas clásico, con aspecto de macOS.** Pestañas, F5, barra de estado,
+  codificaciones y barra de formato, con controles nativos de AppKit. Sin iconos, nombres
+  ni marcas de terceros, ni menciones a otros productos.
 - **Texto plano ante todo.** Lo que se ve es lo que se guarda. El formato es Markdown con
   marcas visibles (atenuadas), nunca atributos ocultos.
 - **Interfaz en español**; código e identificadores en inglés.
@@ -36,8 +37,8 @@ Windows, con pestañas en la v0.1 y la barra de formato del Bloc de notas de Win
 
 ## Atajos
 
-Los del Bloc de notas con ⌘ en lugar de Ctrl (⌘B, ⌘I, ⌘K, ⌘L, F5…). Para listas y
-estilos, la convención de los editores de documentos en Mac: ⇧⌘8 / ⇧⌘7, ⌥⌘0–3.
+Los habituales en Mac (⌘B, ⌘I, ⌘K, ⌘L…) y F5 para la hora. Para listas y estilos, la
+convención de los editores de documentos en Mac: ⇧⌘8 / ⇧⌘7, ⌥⌘0–3.
 
 ## Icono
 

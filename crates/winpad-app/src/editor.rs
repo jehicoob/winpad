@@ -16,8 +16,7 @@ use objc2_foundation::{NSPoint, NSRange, NSRect, NSSize, NSString};
 
 use crate::{settings, toolbar};
 
-/// Tamaño de letra al 100 % de zoom (el Bloc de notas usa una monoespaciada de 11 pt en
-/// Windows; en macOS 13 pt se lee igual).
+/// Tamaño de letra al 100 % de zoom (monoespaciada del sistema).
 pub const BASE_FONT_SIZE: f64 = 13.0;
 pub const ZOOM_MIN: u32 = 10;
 pub const ZOOM_MAX: u32 = 500;
@@ -67,7 +66,7 @@ impl Editor {
         window.setTabbingMode(NSWindowTabbingMode::Preferred);
         window.setTabbingIdentifier(&NSString::from_str(TABBING_ID));
 
-        // Barra de formato (como la del Bloc de notas de Windows 11).
+        // Barra de formato.
         let bar = NSToolbar::initWithIdentifier(
             NSToolbar::alloc(mtm),
             &NSString::from_str(toolbar::IDENTIFIER),
@@ -210,7 +209,7 @@ impl Editor {
 fn configure_text_view(text_view: &NSTextView, delegate: &ProtocolObject<dyn NSTextViewDelegate>) {
     text_view.setRichText(false);
     text_view.setImportsGraphics(false);
-    // El panel de fuentes cambia la fuente de toda la app, como en el Bloc de notas: lo
+    // El panel de fuentes cambia la fuente de toda la app: lo
     // atiende el documento con `changeFont:`.
     text_view.setUsesFontPanel(false);
     text_view.setAllowsUndo(true);
