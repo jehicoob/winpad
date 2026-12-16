@@ -220,6 +220,12 @@ pub fn install(app: &NSApplication, mtm: MainThreadMarker) {
     view.cmd("Restaurar zoom", sel!(resetZoom:), "0");
     view.separator();
     view.item("Formato Markdown", Some(sel!(toggleMarkdown:)), "", none);
+    view.item(
+        "Mostrar marcas de formato",
+        Some(sel!(toggleFormattingMarks:)),
+        "m",
+        shift_cmd,
+    );
     view.item("Barra de estado", Some(sel!(toggleStatusBar:)), "", none);
     view.item(
         "Mostrar barra de pestañas",

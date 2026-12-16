@@ -23,8 +23,22 @@ fn heading_scale(level: u8) -> f64 {
     }
 }
 
-/// Restablece los párrafos que contienen `range` y, si `markdown`, los resalta.
-pub fn restyle(storage: &NSTextStorage, range: NSRange, base: &NSFont, markdown: bool) {
+/// Cómo se presenta el texto.
+#[derive(Debug, Clone, Copy)]
+pub struct Mode {
+    /// Formato Markdown activado (si no, texto plano sin resaltar).
+    pub markdown: bool,
+    /// Vista «Formateado»: las marcas no se ven…
+    pub hide_marks: bool,
+    /// …salvo en las líneas que toca la selección, para editar sin ir a ciegas.
+    pub reveal: NSRange,
+}
+
+/// Tamaño de las marcas ocultas: prácticamente sin ancho (0 haría usar el tamaño por defecto).
+const HIDDEN_SIZE: f64 = 0.01;
+
+/// Restablece los párrafos que contienen `range` y los resalta según `mode`.
+pub fn restyle(storage: &NSTextStorage, range: NSRange, base: &NSFont, mode: Mode) {
     let string = storage.string();
     let length = string.length();
     if length == 0 {
@@ -44,21 +58,30 @@ pub fn restyle(storage: &NSTextStorage, range: NSRange, base: &NSFont, markdown:
     ]);
     // SAFETY: atributos de AppKit con sus tipos correctos; rango dentro del texto.
     unsafe { storage.setAttributes_range(Some(&base_attrs), paragraphs) };
-    if !markdown {
+    if !mode.markdown {
         return;
     }
+    let reveal_end = mode.reveal.location + mode.reveal.length;
 
     let text = string.substringWithRange(paragraphs).to_string();
     let mut line_start = paragraphs.location;
     for line in text.split('\n') {
+        let line_len = line.encode_utf16().count();
+        let line_end = line_start + line_len;
+        let hide =
+            mode.hide_marks && !(mode.reveal.location <= line_end && reveal_end >= line_start);
         // Primero los títulos (cambian el tamaño) y después el resto encima.
         let mut found = spans(line);
         found.sort_by_key(|span| !matches!(span.kind, SpanKind::Heading(_)));
         for span in found.into_iter().filter(|span| span.end > span.start) {
             let r = NSRange::new(line_start + span.start, span.end - span.start);
-            apply(storage, r, span.kind, base);
+            if hide && span.kind == SpanKind::Syntax {
+                conceal(storage, r);
+            } else {
+                apply(storage, r, span.kind, base);
+            }
         }
-        line_start += line.encode_utf16().count() + 1;
+        line_start = line_end + 1;
     }
 }
 
@@ -103,7 +126,7 @@ fn apply(storage: &NSTextStorage, range: NSRange, kind: SpanKind, base: &NSFont)
                     range,
                 );
             }
-            SpanKind::Syntax => {
+            SpanKind::Syntax | SpanKind::ListMarker => {
                 storage.addAttribute_value_range(
                     NSForegroundColorAttributeName,
                     &NSColor::tertiaryLabelColor(),
@@ -111,6 +134,20 @@ fn apply(storage: &NSTextStorage, range: NSRange, kind: SpanKind, base: &NSFont)
                 );
             }
         }
+    }
+}
+
+/// Oculta una marca: sigue en el texto (y en el archivo), pero sin ancho ni color.
+fn conceal(storage: &NSTextStorage, range: NSRange) {
+    let tiny = NSFont::systemFontOfSize(HIDDEN_SIZE);
+    // SAFETY: claves de atributos de AppKit con valores del tipo esperado; rango válido.
+    unsafe {
+        storage.addAttribute_value_range(NSFontAttributeName, &tiny, range);
+        storage.addAttribute_value_range(
+            NSForegroundColorAttributeName,
+            &NSColor::clearColor(),
+            range,
+        );
     }
 }
 

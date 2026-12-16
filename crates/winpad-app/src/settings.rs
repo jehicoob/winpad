@@ -71,3 +71,15 @@ pub fn set_font(name: &str, size: f64) {
     unsafe { defaults().setObject_forKey(Some(&name), &NSString::from_str(FONT_NAME)) };
     defaults().setDouble_forKey(size, &NSString::from_str(FONT_SIZE));
 }
+
+const SHOW_MARKS: &str = "showFormattingMarks";
+
+/// Mostrar las marcas de Markdown en todo el documento (por defecto, ocultas salvo en la
+/// línea del cursor, como la vista «Formateado» del Bloc de notas de Windows).
+pub fn show_marks() -> bool {
+    defaults().boolForKey(&NSString::from_str(SHOW_MARKS))
+}
+
+pub fn set_show_marks(on: bool) {
+    defaults().setBool_forKey(on, &NSString::from_str(SHOW_MARKS));
+}

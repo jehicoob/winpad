@@ -189,6 +189,13 @@ fn highlight_spans() {
             .iter()
             .any(|s| s.kind == SpanKind::Italic)
     );
-    // Una viñeta no es cursiva.
-    assert!(!spans("* item").iter().any(|s| s.kind == SpanKind::Italic));
+    // Una viñeta no es cursiva, y su marca no se oculta.
+    let bullet = spans("* item");
+    assert!(!bullet.iter().any(|s| s.kind == SpanKind::Italic));
+    assert!(
+        bullet
+            .iter()
+            .any(|s| s.kind == SpanKind::ListMarker && (s.start, s.end) == (0, 2))
+    );
+    assert!(!bullet.iter().any(|s| s.kind == SpanKind::Syntax));
 }

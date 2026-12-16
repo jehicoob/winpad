@@ -291,8 +291,10 @@ pub enum SpanKind {
     Italic,
     Strikethrough,
     Link,
-    /// Las marcas (`**`, `# `, `- `…): se muestran atenuadas.
+    /// Marcas que la vista «Formateado» oculta (`**`, `~~`, `# `, `[`, `](…)`).
     Syntax,
+    /// Viñeta o número de lista: siempre visible (hace de viñeta), atenuado.
+    ListMarker,
 }
 
 /// Tramo de una línea, en unidades UTF-16 desde el inicio de la línea.
@@ -336,7 +338,7 @@ pub fn spans(line: &str) -> Vec<Span> {
             out.push(Span {
                 start: pos[indent_chars],
                 end: pos[prefix_chars],
-                kind: SpanKind::Syntax,
+                kind: SpanKind::ListMarker,
             });
         }
         Prefix::None => {}

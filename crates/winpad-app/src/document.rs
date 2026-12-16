@@ -24,7 +24,8 @@ use winpad_core::markdown::{self, Block, Edit, Inline};
 use winpad_core::{Encoding, LineEnding, position};
 
 use crate::editor::Editor;
-use crate::{highlight, settings, toolbar};
+use crate::highlight::{self, Mode};
+use crate::{settings, toolbar};
 
 /// Final de línea de los documentos nuevos y de los archivos sin saltos de línea.
 const DEFAULT_LINE_ENDING: LineEnding = LineEnding::Lf;
@@ -58,6 +59,10 @@ pub struct Ivars {
     editor: RefCell<Option<Editor>>,
     /// La ventana ya se mostró una vez (cursor al inicio y avisos solo la primera).
     shown: Cell<bool>,
+    /// Párrafos (posición, longitud) que muestran sus marcas en la vista «Formateado».
+    revealed: Cell<(usize, usize)>,
+    /// Hay un restyle explícito en curso (el delegado del almacenamiento no lo repite).
+    restyling: Cell<bool>,
 }
 
 define_class!(
@@ -339,6 +344,13 @@ define_class!(
             self.format(markdown::clear_formatting);
         }
 
+        // SAFETY: ver arriba. Preferencia global: vista «Formateado» o con marcas.
+        #[unsafe(method(toggleFormattingMarks:))]
+        fn toggle_formatting_marks(&self, _sender: Option<&AnyObject>) {
+            settings::set_show_marks(!settings::show_marks());
+            for_each_document(self.mtm(), |doc| doc.restyle_all());
+        }
+
         // SAFETY: ver arriba. Preferencia global: barra de formato, resaltado y listas.
         #[unsafe(method(toggleMarkdown:))]
         fn toggle_markdown(&self, _sender: Option<&AnyObject>) {
@@ -394,11 +406,11 @@ define_class!(
             range: NSRange,
             _delta: isize,
         ) {
-            if let Ok(editor) = self.ivars().editor.try_borrow()
-                && let Some(editor) = editor.as_ref()
-            {
-                highlight::restyle(storage, range, &editor.base_font(), settings::markdown());
+            // Durante un restyle explícito (zoom, preferencias, cursor) ya se aplica todo.
+            if self.ivars().restyling.get() {
+                return;
             }
+            self.restyle_range(storage, range);
         }
     }
 
@@ -440,6 +452,7 @@ define_class!(
         #[unsafe(method(textViewDidChangeSelection:))]
         fn text_view_did_change_selection(&self, _notification: &NSNotification) {
             self.refresh_status();
+            self.reveal_caret_lines();
         }
 
         // Return dentro de una lista: continúa la lista (o la termina si está vacía).
@@ -554,6 +567,10 @@ impl WinpadDocument {
             checked(settings::markdown());
             return true;
         }
+        if action == Some(sel!(toggleFormattingMarks:)) {
+            checked(settings::show_marks());
+            return settings::markdown();
+        }
         if is_formatting_action(action) {
             return settings::markdown() && self.ivars().editor.borrow().is_some();
         }
@@ -592,15 +609,81 @@ impl WinpadDocument {
     }
 
     fn restyle_all(&self) {
+        if let Some(storage) = self.storage() {
+            self.restyle_explicit(&storage, NSRange::new(0, storage.length()));
+        }
+    }
+
+    fn storage(&self) -> Option<Retained<NSTextStorage>> {
         let editor = self.ivars().editor.borrow();
+        // SAFETY: el almacenamiento pertenece al text view.
+        editor
+            .as_ref()
+            .and_then(|editor| unsafe { editor.text_view.textStorage() })
+    }
+
+    /// Resalta `range` con el modo actual (los párrafos que toca la selección muestran
+    /// sus marcas si están ocultas).
+    fn restyle_range(&self, storage: &NSTextStorage, range: NSRange) {
+        let Ok(editor) = self.ivars().editor.try_borrow() else {
+            return;
+        };
         let Some(editor) = editor.as_ref() else {
             return;
         };
-        // SAFETY: el almacenamiento pertenece al text view.
-        if let Some(storage) = unsafe { editor.text_view.textStorage() } {
-            let all = NSRange::new(0, storage.length());
-            highlight::restyle(&storage, all, &editor.base_font(), settings::markdown());
+        let reveal = self.caret_paragraphs(&editor.text_view);
+        self.ivars().revealed.set((reveal.location, reveal.length));
+        let mode = Mode {
+            markdown: settings::markdown(),
+            hide_marks: !settings::show_marks(),
+            reveal,
+        };
+        highlight::restyle(storage, range, &editor.base_font(), mode);
+    }
+
+    /// Restyle fuera de una edición: agrupa los cambios y evita que el delegado lo repita.
+    fn restyle_explicit(&self, storage: &NSTextStorage, range: NSRange) {
+        self.ivars().restyling.set(true);
+        storage.beginEditing();
+        self.restyle_range(storage, range);
+        storage.endEditing();
+        self.ivars().restyling.set(false);
+    }
+
+    fn caret_paragraphs(&self, text_view: &NSTextView) -> NSRange {
+        let string = text_view.string();
+        let selection = text_view.selectedRange();
+        let location = selection.location.min(string.length());
+        let length = selection.length.min(string.length() - location);
+        string.paragraphRangeForRange(NSRange::new(location, length))
+    }
+
+    /// Vista «Formateado»: al mover el cursor a otra línea, esa línea muestra sus marcas y
+    /// la anterior vuelve a ocultarlas.
+    fn reveal_caret_lines(&self) {
+        if !settings::markdown() || settings::show_marks() {
+            return;
         }
+        let Some(storage) = self.storage() else {
+            return;
+        };
+        let new = {
+            let editor = self.ivars().editor.borrow();
+            let Some(editor) = editor.as_ref() else {
+                return;
+            };
+            self.caret_paragraphs(&editor.text_view)
+        };
+        let (old_location, old_length) = self.ivars().revealed.get();
+        if (old_location, old_length) == (new.location, new.length) {
+            return;
+        }
+        let length = storage.length();
+        if old_location < length {
+            let old = NSRange::new(old_location, old_length.min(length - old_location));
+            self.restyle_explicit(&storage, old);
+        }
+        self.restyle_explicit(&storage, new);
     }
 
     /// Aplica una edición de formato a la selección actual (con deshacer).
