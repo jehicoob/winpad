@@ -92,6 +92,9 @@ según sus licencias ([MIT](LICENSE-MIT) o [Apache-2.0](LICENSE-APACHE)). Revisa
 - Barra de estado: línea y columna, caracteres, zoom, final de línea y codificación.
 - Barra de formato: estilo (texto o títulos), negrita, cursiva, tachado, listas con viñetas
   y numeradas, enlace y limpiar formato. Las listas continúan solas al pulsar Return.
+- Vista «Formateado» (por defecto): oculta las marcas de Markdown y deja solo el texto con
+  estilo; en la línea del cursor se ven para editar sin ir a ciegas. Ver › Mostrar marcas
+  de formato (⇧⌘M) las muestra en todo el documento.
 - Sin sustituciones automáticas: ni comillas tipográficas, ni guiones, ni autocorrección.
 
 ## Atajos
@@ -112,6 +115,7 @@ según sus licencias ([MIT](LICENSE-MIT) o [Apache-2.0](LICENSE-APACHE)). Revisa
 | ⌥⌘0 … ⌥⌘3 | Texto / Título 1 … Título 3 |
 | ⌘K | Enlace |
 | ⌘\ | Limpiar formato |
+| ⇧⌘M | Mostrar u ocultar las marcas de formato |
 | ⌃⇥ / ⌃⇧⇥ | Pestaña siguiente / anterior |
 
 ## Requisitos
@@ -205,8 +209,8 @@ atestación de procedencia. Detalles y cómo informar de una vulnerabilidad:
 
 ## Limitaciones conocidas
 
-- El formato Markdown muestra las marcas (atenuadas); no las oculta como la vista
-  «Formateado» de Windows. No hay tablas.
+- En la vista «Formateado», la línea del cursor muestra sus marcas (Windows las oculta
+  siempre). No hay tablas.
 - No hay menú «Abrir reciente» (sí en el menú del Dock).
 - Los documentos sin guardar no se conservan al salir: winpad pregunta antes.
 - La interfaz está solo en español.
@@ -214,7 +218,7 @@ atestación de procedencia. Detalles y cómo informar de una vulnerabilidad:
 
 ## Hoja de ruta
 
-1. Vista «Formateado» que oculte las marcas de Markdown, y tablas.
+1. Tablas.
 2. Menú «Abrir reciente».
 3. Reabrir con otra codificación (cuando la detección no acierta).
 4. Conservar las pestañas sin guardar entre sesiones, como Windows 11.

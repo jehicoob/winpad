@@ -31,7 +31,8 @@ Windows, con pestañas en la v0.1 y la barra de formato del Bloc de notas de Win
 | Negrita / Cursiva | Rasgo de la fuente |
 | Tachado | Línea de tachado |
 | Enlace | Color de enlace del sistema, subrayado |
-| Marcas (`**`, `#`, `- `…) | Color terciario del sistema |
+| Marcas (`**`, `#`, `[`, `](…)`) | Ocultas (sin ancho) salvo en la línea del cursor; con «Mostrar marcas», color terciario |
+| Viñetas y números de lista | Siempre visibles, color terciario |
 
 ## Atajos
 
