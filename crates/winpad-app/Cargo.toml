@@ -1,0 +1,22 @@
+[package]
+name = "winpad"
+description = "Bloc de notas estilo Windows para macOS."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "winpad"
+path = "src/main.rs"
+
+[dependencies]
+winpad-core = { path = "../winpad-core" }
+block2 = "0.6"
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-foundation = "0.3"
+
+[lints]
+workspace = true

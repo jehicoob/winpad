@@ -1,0 +1,11 @@
+[package]
+name = "winpad-core"
+description = "Lógica de winpad sin dependencias de macOS: codificaciones, finales de línea y posiciones."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
