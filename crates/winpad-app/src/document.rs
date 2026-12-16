@@ -29,6 +29,8 @@ use crate::{highlight, settings, toolbar};
 /// Final de línea de los documentos nuevos y de los archivos sin saltos de línea.
 const DEFAULT_LINE_ENDING: LineEnding = LineEnding::Lf;
 const ERROR_DOMAIN: &str = "io.github.jehicoob.winpad";
+/// Nombre con el que AppKit guarda el tamaño y la posición de la ventana.
+const WINDOW_FRAME_NAME: &str = "winpad.document";
 
 pub struct State {
     /// Texto cargado, hasta que existe el editor (después, el texto vive en el editor).
@@ -130,6 +132,9 @@ define_class!(
             let controller =
                 NSWindowController::initWithWindow(NSWindowController::alloc(mtm), Some(&editor.window));
             self.addWindowController(&controller);
+            // Recuerda tamaño y posición entre sesiones; las ventanas siguientes se escalonan.
+            controller.setShouldCascadeWindows(true);
+            controller.setWindowFrameAutosaveName(&NSString::from_str(WINDOW_FRAME_NAME));
             *self.ivars().editor.borrow_mut() = Some(editor);
             self.apply_settings();
             self.refresh_status();

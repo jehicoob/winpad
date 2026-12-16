@@ -61,6 +61,8 @@ impl Editor {
         // SAFETY: la ventana pertenece a su controlador; no se libera al cerrarse.
         unsafe { window.setReleasedWhenClosed(false) };
         window.setMinSize(NSSize::new(320.0, 200.0));
+        // Centrada la primera vez; después, donde la dejó el usuario (ver document.rs).
+        window.center();
         // Pestañas nativas: un documento nuevo se abre como pestaña de la ventana activa.
         window.setTabbingMode(NSWindowTabbingMode::Preferred);
         window.setTabbingIdentifier(&NSString::from_str(TABBING_ID));
