@@ -5,6 +5,8 @@
 Bloc de notas de texto plano para macOS, escrito en Rust. Pestañas, cualquier codificación
 y final de línea, barra de estado y una barra de formato con Markdown.
 
+![winpad con tres pestañas y una nota con títulos, negrita y listas](docs/img/winpad-es.png)
+
 > **Antes de instalar**, lee [qué hace winpad en tu Mac](#qué-hace-winpad-en-tu-mac). Va
 > en el sandbox de macOS, sin red ni telemetría, y no está firmado ni notarizado por Apple.
 > Todo está explicado abajo, sin letra pequeña.

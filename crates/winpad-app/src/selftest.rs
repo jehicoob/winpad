@@ -10,18 +10,21 @@ use std::time::{Duration, Instant};
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{MainThreadMarker, msg_send, sel};
+use objc2::{AnyThread, MainThreadMarker, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSBitmapImageFileType, NSDocument, NSDocumentChangeType, NSDocumentController,
-    NSMenu, NSMenuItem, NSTextInputClient, NSTextView, NSWindow,
+    NSApplication, NSBitmapImageFileType, NSBitmapImageRep, NSDeviceRGBColorSpace, NSDocument,
+    NSDocumentChangeType, NSDocumentController, NSMenu, NSMenuItem, NSTextInputClient, NSTextView,
+    NSWindow,
 };
 use objc2_foundation::{
-    NSDate, NSDictionary, NSRange, NSRunLoop, NSRunLoopCommonModes, NSString, NSTimer, NSURL,
+    NSDate, NSDictionary, NSRange, NSRunLoop, NSRunLoopCommonModes, NSSize, NSString, NSTimer,
+    NSURL,
 };
 
 use crate::app_delegate::AppDelegate;
 use crate::settings::{self, Theme};
 use crate::{drafts, preferences, strings};
+use winpad_core::lang::Lang;
 
 const CRLF_FILE: &str = "lista.txt";
 const CRLF_TEXT: &str = "uno\r\ndos\r\n";
@@ -57,6 +60,7 @@ pub fn schedule(mtm: MainThreadMarker) {
         }
         "restore" => restore(mtm),
         "large" => large(mtm),
+        "demo" => demo(mtm),
         _ => {}
     });
 }
@@ -153,9 +157,25 @@ fn snapshot(window: &NSWindow, name: &str) {
         .and_then(|view| unsafe { view.superview() });
     let Some(frame) = frame else { return };
     let bounds = frame.bounds();
-    let Some(image) = frame.bitmapImageRepForCachingDisplayInRect(bounds) else {
-        return;
+    // Al doble de su tamaño, para que se vea nítida en pantallas Retina.
+    // SAFETY: sin memoria propia (nulo), AppKit reserva la del mapa de bits.
+    let image = unsafe {
+        NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
+            NSBitmapImageRep::alloc(),
+            std::ptr::null_mut(),
+            bounds.size.width as isize * 2,
+            bounds.size.height as isize * 2,
+            8,
+            4,
+            true,
+            false,
+            NSDeviceRGBColorSpace,
+            0,
+            0,
+        )
     };
+    let Some(image) = image else { return };
+    image.setSize(bounds.size);
     frame.cacheDisplayInRect_toBitmapImageRep(bounds, &image);
     // SAFETY: diccionario de propiedades vacío.
     let png = unsafe {
@@ -182,6 +202,44 @@ fn send(document: &NSDocument, action: objc2::runtime::Sel, tag: isize, mtm: Mai
     unsafe {
         let _: *mut AnyObject = msg_send![document, performSelector: action, withObject: &*item];
     }
+}
+
+/// Captura para el README: la app real con notas de ejemplo, en el idioma de la pasada.
+fn demo(mtm: MainThreadMarker) {
+    settings::set_theme(Theme::Dark);
+    let (other, name, body) = match strings::lang() {
+        Lang::Es => (
+            "servidor.txt",
+            "viaje.md",
+            "# Fin de semana en la costa\n\nSalimos el **viernes** a las 18:00.\n\n## Llevar\n\n- Protector solar\n- ~~Paraguas~~\n- Libro *(el de siempre)*\n\n## Reservas\n\n1. Hotel, dos noches\n2. Mesa para cuatro\n",
+        ),
+        Lang::En => (
+            "server.txt",
+            "trip.md",
+            "# Weekend at the coast\n\nWe leave on **Friday** at 6 PM.\n\n## To pack\n\n- Sunscreen\n- ~~Umbrella~~\n- A book *(the usual one)*\n\n## Bookings\n\n1. Hotel, two nights\n2. Table for four\n",
+        ),
+    };
+    for (file, text) in [(other, "Host: 10.0.0.12\r\n"), (name, body)] {
+        let path = folder().join(file);
+        std::fs::write(&path, text).expect("se puede escribir en la carpeta temporal");
+        open(mtm, &path).expect("abre la nota de ejemplo");
+        spin(0.4);
+    }
+    let window = window(&find(mtm, Some(name)).expect("sigue abierta"));
+    window.setContentSize(NSSize::new(760.0, 440.0));
+    snapshot(
+        &window,
+        &format!(
+            "readme-{}",
+            if strings::lang() == Lang::Es {
+                "es"
+            } else {
+                "en"
+            }
+        ),
+    );
+    check("captura para el README", true);
+    std::process::exit(0);
 }
 
 fn write(mtm: MainThreadMarker) {

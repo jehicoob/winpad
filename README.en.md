@@ -5,6 +5,8 @@
 A plain text notepad for macOS, written in Rust. Tabs, any encoding and line ending, a status
 bar and a Markdown formatting bar. In English and Spanish.
 
+![winpad with three tabs and a note with headings, bold text and lists](docs/img/winpad-en.png)
+
 ## What winpad does on your Mac
 
 - **macOS sandbox** with two permissions only: the files you choose, and printing. No network,

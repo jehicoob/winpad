@@ -38,6 +38,8 @@ run clean -ApplePersistenceIgnoreState YES
 run write -AppleLanguages '(es)'
 run orphan -ApplePersistenceIgnoreState YES
 run restore -AppleLanguages '(en)'
+run demo -ApplePersistenceIgnoreState YES -AppleLanguages '(es)'
+run demo -ApplePersistenceIgnoreState YES -AppleLanguages '(en)'
 if [[ -n "${1:-}" ]]; then WINPAD_SELFTEST_MB="$1" run large -ApplePersistenceIgnoreState YES; fi
 cp "$TMP"/*.png target/selftest/ 2>/dev/null || true
 exit "$failed"
