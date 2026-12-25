@@ -112,7 +112,7 @@ impl Editor {
             status,
             status_left,
             status_right,
-            zoom: Cell::new(100),
+            zoom: Cell::new(settings::initial_zoom()),
         };
         editor.apply_zoom();
         editor
@@ -166,7 +166,7 @@ impl Editor {
     /// Cambia el zoom en pasos de 10 % (`steps` puede ser negativo); `None` lo restaura.
     pub fn change_zoom(&self, steps: Option<i32>) {
         let next = match steps {
-            None => 100,
+            None => settings::initial_zoom(),
             Some(steps) => {
                 let value = i64::from(self.zoom.get()) + i64::from(steps) * i64::from(ZOOM_STEP);
                 u32::try_from(value.clamp(i64::from(ZOOM_MIN), i64::from(ZOOM_MAX))).unwrap_or(100)
@@ -176,16 +176,9 @@ impl Editor {
         self.apply_zoom();
     }
 
-    /// Fuente del texto con el zoom actual: la elegida en Formato › Fuente o, si no, la
-    /// monoespaciada del sistema.
+    /// Fuente del texto con el zoom actual.
     pub fn base_font(&self) -> Retained<NSFont> {
-        let (name, size) = settings::font().unwrap_or_default();
-        let size = if size > 0.0 { size } else { BASE_FONT_SIZE };
-        let size = size * f64::from(self.zoom.get()) / 100.0;
-        NSFont::fontWithName_size(&NSString::from_str(&name), size).unwrap_or_else(|| {
-            // SAFETY: constante del sistema.
-            NSFont::monospacedSystemFontOfSize_weight(size, unsafe { NSFontWeightRegular })
-        })
+        base_font(self.zoom.get())
     }
 
     /// Aplica la fuente base; el documento vuelve a resaltar el texto después.
@@ -203,6 +196,18 @@ impl Editor {
         self.status_left.setStringValue(&NSString::from_str(left));
         self.status_right.setStringValue(&NSString::from_str(right));
     }
+}
+
+/// Fuente del texto con un zoom: la elegida en Formato › Fuente o, si no, la monoespaciada
+/// del sistema.
+pub fn base_font(zoom: u32) -> Retained<NSFont> {
+    let (name, size) = settings::font().unwrap_or_default();
+    let size = if size > 0.0 { size } else { BASE_FONT_SIZE };
+    let size = size * f64::from(zoom) / 100.0;
+    NSFont::fontWithName_size(&NSString::from_str(&name), size).unwrap_or_else(|| {
+        // SAFETY: constante del sistema.
+        NSFont::monospacedSystemFontOfSize_weight(size, unsafe { NSFontWeightRegular })
+    })
 }
 
 /// Texto plano, sin sustituciones automáticas: lo que escribes es lo que se guarda.

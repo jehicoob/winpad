@@ -1,13 +1,14 @@
-//! Barra de menús, en español.
+//! Barra de menús.
 
 use objc2::rc::Retained;
-use objc2::runtime::Sel;
+use objc2::runtime::{ProtocolObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem};
 use objc2_foundation::NSString;
 use winpad_core::{Encoding, LineEnding};
 
-use crate::toolbar;
+use crate::app_delegate::AppDelegate;
+use crate::{strings, toolbar};
 
 /// Tecla de función F5 en los equivalentes de teclado de AppKit (`NSF5FunctionKey`).
 const F5: char = '\u{F708}';
@@ -59,7 +60,22 @@ impl Builder {
     }
 }
 
-pub fn install(app: &NSApplication, mtm: MainThreadMarker) {
+/// Submenú con todas las codificaciones; la etiqueta es el índice de `Encoding::ALL`.
+fn encodings(title: &str, action: Sel, mtm: MainThreadMarker) -> Builder {
+    let menu = Builder::new(title, mtm);
+    for encoding in Encoding::ALL {
+        menu.item(
+            encoding.label(strings::lang()),
+            Some(action),
+            "",
+            NSEventModifierFlags::empty(),
+        )
+        .setTag(encoding.index() as isize);
+    }
+    menu
+}
+
+pub fn install(app: &NSApplication, delegate: &AppDelegate, mtm: MainThreadMarker) {
     let bar = Builder::new("", mtm);
     let none = NSEventModifierFlags::empty();
     let cmd = NSEventModifierFlags::Command;
@@ -71,228 +87,264 @@ pub fn install(app: &NSApplication, mtm: MainThreadMarker) {
     // winpad
     let app_menu = Builder::new("winpad", mtm);
     app_menu.item(
-        "Acerca de winpad",
+        strings::about(),
         Some(sel!(orderFrontStandardAboutPanel:)),
         "",
         none,
     );
     app_menu.separator();
-    let services = Builder::new("Servicios", mtm);
-    app_menu.submenu("Servicios", &services.menu);
+    app_menu.cmd(strings::settings(), sel!(showSettings:), ",");
+    app_menu.separator();
+    let services = Builder::new(strings::services(), mtm);
+    app_menu.submenu(strings::services(), &services.menu);
     app.setServicesMenu(Some(&services.menu));
     app_menu.separator();
-    app_menu.cmd("Ocultar winpad", sel!(hide:), "h");
+    app_menu.cmd(strings::hide_app(), sel!(hide:), "h");
     app_menu.item(
-        "Ocultar otros",
+        strings::hide_others(),
         Some(sel!(hideOtherApplications:)),
         "h",
         opt_cmd,
     );
-    app_menu.item("Mostrar todo", Some(sel!(unhideAllApplications:)), "", none);
+    app_menu.item(
+        strings::show_all(),
+        Some(sel!(unhideAllApplications:)),
+        "",
+        none,
+    );
     app_menu.separator();
-    app_menu.cmd("Salir de winpad", sel!(terminate:), "q");
+    app_menu.cmd(strings::quit(), sel!(terminate:), "q");
     bar.submenu("winpad", &app_menu.menu);
 
     // Archivo
-    let file = Builder::new("Archivo", mtm);
-    file.cmd("Nueva pestaña", sel!(newDocument:), "n");
-    file.cmd("Nueva pestaña", sel!(newWindowForTab:), "t")
+    let file = Builder::new(strings::file(), mtm);
+    file.cmd(strings::new_tab(), sel!(newDocument:), "n");
+    file.cmd(strings::new_tab(), sel!(newWindowForTab:), "t")
         .setHidden(true);
-    file.item("Nueva ventana", Some(sel!(newWindow:)), "n", shift_cmd);
-    file.cmd("Abrir…", sel!(openDocument:), "o");
-    file.separator();
-    file.cmd("Cerrar pestaña", sel!(performClose:), "w");
-    file.cmd("Guardar", sel!(saveDocument:), "s");
-    file.item("Guardar como…", Some(sel!(saveDocumentAs:)), "s", shift_cmd);
     file.item(
-        "Revertir a lo guardado",
+        strings::new_window(),
+        Some(sel!(newWindow:)),
+        "n",
+        shift_cmd,
+    );
+    file.cmd(strings::open(), sel!(openDocument:), "o");
+    // El contenido lo pone el delegado cada vez que se despliega.
+    let recent = Builder::new(strings::open_recent(), mtm);
+    recent
+        .menu
+        .setDelegate(Some(ProtocolObject::from_ref(delegate)));
+    file.submenu(strings::open_recent(), &recent.menu);
+    file.separator();
+    file.cmd(strings::close_tab(), sel!(performClose:), "w");
+    file.cmd(strings::save(), sel!(saveDocument:), "s");
+    file.item(
+        strings::save_as(),
+        Some(sel!(saveDocumentAs:)),
+        "s",
+        shift_cmd,
+    );
+    file.item(
+        strings::revert(),
         Some(sel!(revertDocumentToSaved:)),
         "",
         none,
     );
+    let reopen = encodings(
+        strings::reopen_with_encoding(),
+        sel!(reopenWithEncoding:),
+        mtm,
+    );
+    file.submenu(strings::reopen_with_encoding(), &reopen.menu);
     file.separator();
     file.item(
-        "Configurar página…",
+        strings::page_setup(),
         Some(sel!(runPageLayout:)),
         "p",
         shift_cmd,
     );
-    file.cmd("Imprimir…", sel!(printDocument:), "p");
-    bar.submenu("Archivo", &file.menu);
+    file.cmd(strings::print(), sel!(printDocument:), "p");
+    bar.submenu(strings::file(), &file.menu);
 
     // Edición
-    let edit = Builder::new("Edición", mtm);
-    edit.cmd("Deshacer", sel!(undo:), "z");
-    edit.item("Rehacer", Some(sel!(redo:)), "z", shift_cmd);
+    let edit = Builder::new(strings::edit(), mtm);
+    edit.cmd(strings::undo(), sel!(undo:), "z");
+    edit.item(strings::redo(), Some(sel!(redo:)), "z", shift_cmd);
     edit.separator();
-    edit.cmd("Cortar", sel!(cut:), "x");
-    edit.cmd("Copiar", sel!(copy:), "c");
-    edit.cmd("Pegar", sel!(paste:), "v");
-    edit.item("Eliminar", Some(sel!(delete:)), "", none);
+    edit.cmd(strings::cut(), sel!(cut:), "x");
+    edit.cmd(strings::copy(), sel!(copy:), "c");
+    edit.cmd(strings::paste(), sel!(paste:), "v");
+    edit.item(strings::delete(), Some(sel!(delete:)), "", none);
     edit.separator();
     // Etiquetas de `performFindPanelAction:` (NSFindPanelAction).
-    edit.cmd("Buscar…", sel!(performFindPanelAction:), "f")
+    edit.cmd(strings::find(), sel!(performFindPanelAction:), "f")
         .setTag(1);
-    edit.cmd("Buscar siguiente", sel!(performFindPanelAction:), "g")
+    edit.cmd(strings::find_next(), sel!(performFindPanelAction:), "g")
         .setTag(2);
     edit.item(
-        "Buscar anterior",
+        strings::find_previous(),
         Some(sel!(performFindPanelAction:)),
         "g",
         shift_cmd,
     )
     .setTag(3);
     edit.cmd(
-        "Usar selección para buscar",
+        strings::use_selection_for_find(),
         sel!(performFindPanelAction:),
         "e",
     )
     .setTag(7);
     edit.item(
-        "Reemplazar…",
+        strings::replace(),
         Some(sel!(performFindPanelAction:)),
         "f",
         opt_cmd,
     )
     .setTag(12);
-    edit.cmd("Ir a la línea…", sel!(goToLine:), "l");
+    edit.cmd(strings::go_to_line_menu(), sel!(goToLine:), "l");
     edit.separator();
-    edit.cmd("Seleccionar todo", sel!(selectAll:), "a");
+    edit.cmd(strings::select_all(), sel!(selectAll:), "a");
     edit.item(
-        "Hora y fecha",
+        strings::time_and_date(),
         Some(sel!(insertDateTime:)),
         &F5.to_string(),
         none,
     );
-    bar.submenu("Edición", &edit.menu);
+    bar.submenu(strings::edit(), &edit.menu);
 
     // Formato
-    let format = Builder::new("Formato", mtm);
+    let format = Builder::new(strings::format(), mtm);
     // Formato Markdown (lo mismo que la barra de formato).
-    let styles = Builder::new("Estilo", mtm);
+    let styles = Builder::new(strings::style(), mtm);
     for (title, level) in toolbar::PARAGRAPH_STYLES {
         let key = level.to_string();
         styles
-            .item(title, Some(sel!(setParagraphStyle:)), &key, opt_cmd)
+            .item(title(), Some(sel!(setParagraphStyle:)), &key, opt_cmd)
             .setTag(level);
     }
-    format.submenu("Estilo", &styles.menu);
-    format.cmd("Negrita", sel!(toggleBold:), "b");
-    format.cmd("Cursiva", sel!(toggleItalic:), "i");
-    format.item("Tachado", Some(sel!(toggleStrikethrough:)), "x", shift_cmd);
+    format.submenu(strings::style(), &styles.menu);
+    format.cmd(strings::bold(), sel!(toggleBold:), "b");
+    format.cmd(strings::italic(), sel!(toggleItalic:), "i");
     format.item(
-        "Lista con viñetas",
+        strings::strikethrough(),
+        Some(sel!(toggleStrikethrough:)),
+        "x",
+        shift_cmd,
+    );
+    format.item(
+        strings::bulleted_list(),
         Some(sel!(toggleBulletList:)),
         "8",
         shift_cmd,
     );
     format.item(
-        "Lista numerada",
+        strings::numbered_list(),
         Some(sel!(toggleNumberedList:)),
         "7",
         shift_cmd,
     );
-    format.cmd("Enlace…", sel!(insertLink:), "k");
-    format.cmd("Limpiar formato", sel!(clearFormatting:), "\\");
+    format.cmd(strings::link_menu(), sel!(insertLink:), "k");
+    format.cmd(strings::clear_formatting(), sel!(clearFormatting:), "\\");
     format.separator();
-    format.item("Ajuste de línea", Some(sel!(toggleWordWrap:)), "", none);
-    format.item("Fuente…", Some(sel!(showFonts:)), "", none);
+    format.item(strings::word_wrap(), Some(sel!(toggleWordWrap:)), "", none);
+    format.item(strings::font_menu(), Some(sel!(showFonts:)), "", none);
     format.separator();
-    let encodings = Builder::new("Codificación", mtm);
-    for encoding in Encoding::ALL {
-        let item = encodings.item(encoding.label(), Some(sel!(setEncoding:)), "", none);
-        item.setTag(encoding.index() as isize);
-    }
-    format.submenu("Codificación al guardar", &encodings.menu);
-    let endings = Builder::new("Fin de línea", mtm);
+    let on_save = encodings(strings::encoding_on_save(), sel!(setEncoding:), mtm);
+    format.submenu(strings::encoding_on_save(), &on_save.menu);
+    let endings = Builder::new(strings::line_ending_on_save(), mtm);
     for ending in LineEnding::ALL {
         let item = endings.item(ending.label(), Some(sel!(setLineEnding:)), "", none);
         item.setTag(ending.index() as isize);
     }
-    format.submenu("Fin de línea al guardar", &endings.menu);
-    bar.submenu("Formato", &format.menu);
+    format.submenu(strings::line_ending_on_save(), &endings.menu);
+    bar.submenu(strings::format(), &format.menu);
 
     // Ver
-    let view = Builder::new("Ver", mtm);
-    view.cmd("Acercar", sel!(zoomIn:), "+");
-    view.cmd("Acercar", sel!(zoomIn:), "=").setHidden(true);
-    view.cmd("Alejar", sel!(zoomOut:), "-");
-    view.cmd("Restaurar zoom", sel!(resetZoom:), "0");
+    let view = Builder::new(strings::view(), mtm);
+    view.cmd(strings::zoom_in(), sel!(zoomIn:), "+");
+    view.cmd(strings::zoom_in(), sel!(zoomIn:), "=")
+        .setHidden(true);
+    view.cmd(strings::zoom_out(), sel!(zoomOut:), "-");
+    view.cmd(strings::reset_zoom(), sel!(resetZoom:), "0");
     view.separator();
-    view.item("Formato Markdown", Some(sel!(toggleMarkdown:)), "", none);
     view.item(
-        "Mostrar marcas de formato",
-        Some(sel!(toggleFormattingMarks:)),
-        "m",
-        shift_cmd,
-    );
-    view.item("Barra de estado", Some(sel!(toggleStatusBar:)), "", none);
-    view.item(
-        "Mostrar barra de pestañas",
-        Some(sel!(toggleTabBar:)),
+        strings::markdown_formatting(),
+        Some(sel!(toggleMarkdown:)),
         "",
         none,
     );
     view.item(
-        "Mostrar todas las pestañas",
+        strings::show_marks(),
+        Some(sel!(toggleFormattingMarks:)),
+        "m",
+        shift_cmd,
+    );
+    view.item(
+        strings::status_bar(),
+        Some(sel!(toggleStatusBar:)),
+        "",
+        none,
+    );
+    view.item(strings::show_tab_bar(), Some(sel!(toggleTabBar:)), "", none);
+    view.item(
+        strings::show_all_tabs(),
         Some(sel!(toggleTabOverview:)),
         "\\",
         shift_cmd,
     );
     view.separator();
     view.item(
-        "Pantalla completa",
+        strings::full_screen(),
         Some(sel!(toggleFullScreen:)),
         "f",
         ctrl_cmd,
     );
-    bar.submenu("Ver", &view.menu);
+    bar.submenu(strings::view(), &view.menu);
 
     // Ventana
-    let window = Builder::new("Ventana", mtm);
-    window.cmd("Minimizar", sel!(performMiniaturize:), "m");
-    window.item("Zoom", Some(sel!(performZoom:)), "", none);
+    let window = Builder::new(strings::window(), mtm);
+    window.cmd(strings::minimize(), sel!(performMiniaturize:), "m");
+    window.item(strings::zoom_window(), Some(sel!(performZoom:)), "", none);
     window.separator();
-    window.item("Pestaña siguiente", Some(sel!(selectNextTab:)), "\t", ctrl);
+    window.item(strings::next_tab(), Some(sel!(selectNextTab:)), "\t", ctrl);
     window.item(
-        "Pestaña anterior",
+        strings::previous_tab(),
         Some(sel!(selectPreviousTab:)),
         "\t",
         ctrl | NSEventModifierFlags::Shift,
     );
     window.item(
-        "Mover pestaña a una ventana nueva",
+        strings::move_tab(),
         Some(sel!(moveTabToNewWindow:)),
         "",
         none,
     );
     window.item(
-        "Combinar todas las ventanas",
+        strings::merge_windows(),
         Some(sel!(mergeAllWindows:)),
         "",
         none,
     );
     window.separator();
     window.item(
-        "Traer todo al frente",
+        strings::bring_all_to_front(),
         Some(sel!(arrangeInFront:)),
         "",
         none,
     );
     app.setWindowsMenu(Some(&window.menu));
-    bar.submenu("Ventana", &window.menu);
+    bar.submenu(strings::window(), &window.menu);
 
     // Ayuda
-    let help = Builder::new("Ayuda", mtm);
+    let help = Builder::new(strings::help(), mtm);
     help.item(
-        "Qué hace winpad en tu Mac",
+        strings::transparency(),
         Some(sel!(openTransparency:)),
         "",
         none,
     );
-    help.item("winpad en GitHub", Some(sel!(openRepository:)), "", none);
+    help.item(strings::github(), Some(sel!(openRepository:)), "", none);
     app.setHelpMenu(Some(&help.menu));
-    bar.submenu("Ayuda", &help.menu);
+    bar.submenu(strings::help(), &help.menu);
 
     app.setMainMenu(Some(&bar.menu));
 }

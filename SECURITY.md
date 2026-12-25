@@ -4,6 +4,9 @@ winpad abre y guarda tus archivos, así que su prioridad es no hacer nada más:
 
 - **Sandbox de macOS** con solo dos permisos: los archivos que eliges tú e imprimir
   ([`assets/winpad.entitlements`](assets/winpad.entitlements)). Sin red.
+- **Copias de recuperación** de lo no guardado, sin cifrar, solo dentro del contenedor de
+  winpad y hasta que guardas o descartas. Se pueden desactivar en Ajustes; aun así, mientras
+  winpad está abierto hay una copia por si el Mac se apaga.
 - **Sin telemetría**, analítica ni actualizaciones automáticas.
 - **Solo APIs públicas** de Apple.
 - **Hardened runtime** en todas las firmas (la CI lo comprueba, junto con el sandbox y la

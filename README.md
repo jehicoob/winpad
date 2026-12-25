@@ -1,5 +1,7 @@
 # winpad
 
+[English](README.en.md)
+
 Bloc de notas de texto plano para macOS, escrito en Rust. Pestañas, cualquier codificación
 y final de línea, barra de estado y una barra de formato con Markdown.
 
@@ -32,14 +34,19 @@ Ayuda abren esta página en tu navegador.
 
 ### Qué guarda
 
-- **Preferencias**: ajuste de línea, barra de estado, formato Markdown y fuente. Se guardan
+- **Preferencias**: las de la ventana de ajustes (⌘,). Se guardan
   con las preferencias estándar de macOS dentro de su contenedor
   (`~/Library/Containers/io.github.jehicoob.winpad/`).
+- **Copias de recuperación** de lo que no has guardado, en ese mismo contenedor, para
+  devolvértelo al volver a abrir winpad o si el Mac se apaga. Cada una se borra cuando
+  guardas o descartas esos cambios. Con «Recuperar las pestañas» desactivado, winpad pregunta
+  al salir y borra las que queden.
 - **Estado de las ventanas**: macOS puede reabrir los documentos que tenías abiertos al
   volver a abrir winpad (restauración de ventanas del sistema), también en ese contenedor.
-- **Documentos recientes**: macOS los recuerda para el menú del Dock.
+- **Documentos recientes**: macOS los recuerda para Archivo › Abrir reciente y el menú del Dock.
 
-Nada más: winpad no tiene base de datos, caché ni registros propios.
+Nada más: winpad no tiene base de datos, caché ni registros propios. Tus archivos solo
+cambian cuando guardas.
 
 ### Cómo trata tus archivos
 
@@ -57,7 +64,10 @@ Nada más: winpad no tiene base de datos, caché ni registros propios.
   (`**negrita**`, `- lista`, `# Título`). El archivo sigue siendo texto plano: no se añade
   nada oculto. Puedes desactivarlo en Ver › Formato Markdown.
 - **UTF-16 sin BOM**: se guarda con BOM, la forma más compatible.
-- **Tamaño máximo**: no abre archivos de más de 64 MB.
+- **Archivos grandes**: antes de abrir uno de más de 200 MB, pregunta. Los de más de 2 MB se
+  muestran sin formato Markdown, para que escribir siga siendo inmediato.
+- **Reabrir con codificación**: si la detección no acierta, Archivo › Reabrir con codificación
+  vuelve a leer el archivo con la que elijas.
 
 ### APIs de Apple
 
@@ -78,14 +88,17 @@ Solo usa APIs públicas de macOS (AppKit y Foundation). Ninguna API privada.
 ### Sin garantía
 
 winpad es un proyecto personal en su primera versión, distribuido «tal cual», sin garantías,
-según sus licencias ([MIT](LICENSE-MIT) o [Apache-2.0](LICENSE-APACHE)). Revisa las
-[limitaciones conocidas](#limitaciones-conocidas) y cómo [desinstalarlo](#desinstalar-por-completo).
+según sus licencias ([MIT](LICENSE-MIT) o [Apache-2.0](LICENSE-APACHE)). Aquí
+tienes cómo [desinstalarlo](#desinstalar-por-completo).
 
 ## Funciones
 
 - Pestañas nativas de macOS (⌘N o el botón «+»), ventanas nuevas (⇧⌘N) y combinar ventanas.
-- Abrir, guardar, guardar como (con cualquier extensión), revertir, imprimir.
-- Aviso de cambios sin guardar al cerrar una pestaña o salir.
+- Abrir, abrir reciente, guardar, guardar como (con cualquier extensión), revertir, imprimir.
+- Al salir conserva las pestañas y lo que no has guardado; al cerrar una pestaña con cambios,
+  pregunta.
+- En español e inglés, según tu Mac o el idioma que elijas.
+- Ajustes: idioma, apariencia clara u oscura, fuente, zoom inicial y qué se recupera al abrir.
 - Buscar y reemplazar (barra de búsqueda de macOS), ir a la línea, hora y fecha (F5).
 - Ajuste de línea, zoom (10–500 %), fuente para toda la app.
 - Barra de estado: línea y columna, caracteres, zoom, final de línea y codificación.
@@ -100,6 +113,7 @@ según sus licencias ([MIT](LICENSE-MIT) o [Apache-2.0](LICENSE-APACHE)). Revisa
 
 | Atajo | Acción |
 |---|---|
+| ⌘, | Ajustes |
 | ⌘N / ⌘T | Pestaña nueva |
 | ⇧⌘N | Ventana nueva |
 | ⌘O / ⌘S / ⇧⌘S | Abrir / Guardar / Guardar como |
@@ -167,6 +181,7 @@ Con el código, `./scripts/uninstall.sh` hace los tres pasos. Tus documentos no 
 ```bash
 cargo test                 # tests del núcleo (codificaciones, finales de línea, Markdown…)
 cargo clippy --all-targets -- -D warnings
+./scripts/selftest.sh      # prueba la app real en un paquete aparte (abre ventanas)
 ./scripts/bundle.sh        # empaqueta target/winpad.app (sandbox + hardened runtime)
 open target/winpad.app
 ```
@@ -182,18 +197,25 @@ crates/
 │       ├── encoding.rs   # Detectar y convertir codificaciones (sin pérdidas)
 │       ├── line_ending.rs# CRLF / LF / CR
 │       ├── document.rs   # Bytes ⇄ texto del editor
+│       ├── draft.rs      # Copias de recuperación
 │       ├── markdown.rs   # Barra de formato, listas y resaltado
-│       └── position.rs   # Líneas y columnas (UTF-16, como AppKit)
+│       ├── lang.rs       # Idioma
+│       └── lines.rs      # Líneas y columnas (UTF-16, como AppKit), al día con cada edición
 └── winpad-app/           # Interfaz de AppKit
     └── src/
         ├── main.rs        # Arranque
         ├── app_delegate.rs# Ciclo de vida, ventana nueva, enlaces de ayuda
+        ├── controller.rs  # Salir sin perder lo no guardado
+        ├── drafts.rs      # Escribir y devolver las copias de recuperación
         ├── document.rs    # NSDocument: abrir, guardar, acciones de menú
         ├── editor.rs      # Ventana, editor de texto y barra de estado
         ├── toolbar.rs     # Barra de formato
         ├── highlight.rs   # Resaltado de Markdown (solo presentación)
         ├── menu.rs        # Barra de menús
-        └── settings.rs    # Preferencias
+        ├── preferences.rs # Ventana de ajustes
+        ├── settings.rs    # Ajustes guardados
+        ├── strings.rs     # Textos en español e inglés
+        └── selftest.rs    # Prueba desde dentro (solo con la feature `selftest`)
 assets/                   # Info.plist, permisos del sandbox, icono
 scripts/                  # Empaquetar, instalar, desinstalar, .dmg
 .github/workflows/        # CI y publicación
@@ -205,23 +227,6 @@ Sandbox de macOS sin red, hardened runtime, solo APIs públicas, sin telemetría
 de GitHub fijadas por SHA, `cargo audit` en cada cambio, releases inmutables con
 atestación de procedencia. Detalles y cómo informar de una vulnerabilidad:
 [SECURITY.md](SECURITY.md).
-
-## Limitaciones conocidas
-
-- En la vista «Formateado», la línea del cursor muestra sus marcas. No hay tablas.
-- No hay menú «Abrir reciente» (sí en el menú del Dock).
-- Los documentos sin guardar no se conservan al salir: winpad pregunta antes.
-- La interfaz está solo en español.
-- No abre archivos de más de 64 MB.
-
-## Hoja de ruta
-
-1. Tablas.
-2. Menú «Abrir reciente».
-3. Reabrir con otra codificación (cuando la detección no acierta).
-4. Conservar las pestañas sin guardar entre sesiones.
-5. Interfaz en inglés.
-6. Firma con Developer ID de Apple y notarización.
 
 ## Licencia
 

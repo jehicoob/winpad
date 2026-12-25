@@ -2,7 +2,7 @@
 //! Windows-1252 decodifica cualquier
 //! secuencia de bytes y vuelve a producir exactamente los mismos bytes al guardar.
 
-use std::fmt;
+use crate::lang::Lang;
 
 const UTF8_BOM: [u8; 3] = [0xEF, 0xBB, 0xBF];
 const UTF16_LE_BOM: [u8; 2] = [0xFF, 0xFE];
@@ -30,10 +30,13 @@ impl Encoding {
         Encoding::Windows1252,
     ];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self, lang: Lang) -> &'static str {
         match self {
             Encoding::Utf8 => "UTF-8",
-            Encoding::Utf8Bom => "UTF-8 con BOM",
+            Encoding::Utf8Bom => match lang {
+                Lang::Es => "UTF-8 con BOM",
+                Lang::En => "UTF-8 with BOM",
+            },
             Encoding::Utf16Le => "UTF-16 LE",
             Encoding::Utf16Be => "UTF-16 BE",
             Encoding::Windows1252 => "Windows-1252",
@@ -68,20 +71,22 @@ pub struct EncodeError {
     pub line: usize,
 }
 
-impl fmt::Display for EncodeError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "El carácter «{}» (U+{:04X}) de la línea {} no existe en {}.",
-            self.character,
-            u32::from(self.character),
-            self.line,
-            self.encoding.label()
-        )
+impl EncodeError {
+    /// Explicación para el usuario.
+    pub fn message(&self, lang: Lang) -> String {
+        let (character, line) = (self.character, self.line);
+        let code = u32::from(character);
+        let encoding = self.encoding.label(lang);
+        match lang {
+            Lang::Es => format!(
+                "El carácter «{character}» (U+{code:04X}) de la línea {line} no existe en {encoding}."
+            ),
+            Lang::En => format!(
+                "The character “{character}” (U+{code:04X}) on line {line} does not exist in {encoding}."
+            ),
+        }
     }
 }
-
-impl std::error::Error for EncodeError {}
 
 /// Detecta la codificación y decodifica. Nunca falla: en el peor caso, Windows-1252.
 pub fn decode(bytes: &[u8]) -> Decoded {
@@ -105,10 +110,18 @@ pub fn decode(bytes: &[u8]) -> Decoded {
             lossy: false,
         };
     }
-    Decoded {
-        text: bytes.iter().map(|&b| windows_1252_char(b)).collect(),
-        encoding: Encoding::Windows1252,
-        lossy: false,
+    decode_windows_1252(bytes)
+}
+
+/// Decodifica con la codificación que pide el usuario, sin detectar nada. Un BOM de esa
+/// codificación no forma parte del texto.
+pub fn decode_as(bytes: &[u8], encoding: Encoding) -> Decoded {
+    let without = |bom: &[u8]| bytes.strip_prefix(bom).unwrap_or(bytes);
+    match encoding {
+        Encoding::Utf8 | Encoding::Utf8Bom => decode_utf8(without(&UTF8_BOM), encoding),
+        Encoding::Utf16Le => decode_utf16(without(&UTF16_LE_BOM), encoding),
+        Encoding::Utf16Be => decode_utf16(without(&UTF16_BE_BOM), encoding),
+        Encoding::Windows1252 => decode_windows_1252(bytes),
     }
 }
 
@@ -148,6 +161,14 @@ pub fn encode(text: &str, encoding: Encoding) -> Result<Vec<u8>, EncodeError> {
             out
         }
     })
+}
+
+fn decode_windows_1252(bytes: &[u8]) -> Decoded {
+    Decoded {
+        text: bytes.iter().map(|&b| windows_1252_char(b)).collect(),
+        encoding: Encoding::Windows1252,
+        lossy: false,
+    }
 }
 
 fn decode_utf8(bytes: &[u8], encoding: Encoding) -> Decoded {

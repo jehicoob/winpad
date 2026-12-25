@@ -1,10 +1,7 @@
 //! Cargar y guardar documentos: bytes ⇄ (texto con `\n`, codificación, final de línea).
 
-use crate::encoding::{self, EncodeError, Encoding};
+use crate::encoding::{self, Decoded, EncodeError, Encoding};
 use crate::line_ending::{self, LineEnding};
-
-/// Tamaño máximo que se abre (el editor no está pensado para archivos gigantes).
-pub const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoadedText {
@@ -29,7 +26,15 @@ impl LoadedText {
 
 /// Decodifica un archivo. `default_ending` se usa si el texto no tiene finales de línea.
 pub fn load(bytes: &[u8], default_ending: LineEnding) -> LoadedText {
-    let decoded = encoding::decode(bytes);
+    prepare(encoding::decode(bytes), default_ending)
+}
+
+/// Como [`load`], pero con la codificación que elige el usuario («Reabrir con codificación»).
+pub fn load_as(bytes: &[u8], encoding: Encoding, default_ending: LineEnding) -> LoadedText {
+    prepare(encoding::decode_as(bytes, encoding), default_ending)
+}
+
+fn prepare(decoded: Decoded, default_ending: LineEnding) -> LoadedText {
     let looks_binary = decoded.text.contains('\0');
     let normalized = line_ending::normalize(&decoded.text, default_ending);
     LoadedText {

@@ -10,40 +10,50 @@ use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{NSImage, NSMenu, NSMenuItem, NSMenuToolbarItem, NSToolbarItem};
 use objc2_foundation::{NSArray, NSString};
 
+use crate::strings;
+
+/// Texto de la interfaz, en el idioma de la sesión.
+type Label = fn() -> &'static str;
+
 /// (identificador, etiqueta, símbolo SF, acción). El estilo de párrafo va aparte (menú).
-const BUTTONS: [(&str, &str, &str, &CStr); 7] = [
-    ("bold", "Negrita", "bold", c"toggleBold:"),
-    ("italic", "Cursiva", "italic", c"toggleItalic:"),
+const BUTTONS: [(&str, Label, &str, &CStr); 7] = [
+    ("bold", strings::bold, "bold", c"toggleBold:"),
+    ("italic", strings::italic, "italic", c"toggleItalic:"),
     (
         "strikethrough",
-        "Tachado",
+        strings::strikethrough,
         "strikethrough",
         c"toggleStrikethrough:",
     ),
     (
         "bullets",
-        "Lista con viñetas",
+        strings::bulleted_list,
         "list.bullet",
         c"toggleBulletList:",
     ),
     (
         "numbers",
-        "Lista numerada",
+        strings::numbered_list,
         "list.number",
         c"toggleNumberedList:",
     ),
-    ("link", "Enlace", "link", c"insertLink:"),
-    ("clear", "Limpiar formato", "eraser", c"clearFormatting:"),
+    ("link", strings::link, "link", c"insertLink:"),
+    (
+        "clear",
+        strings::clear_formatting,
+        "eraser",
+        c"clearFormatting:",
+    ),
 ];
 const STYLE: &str = "style";
 pub const IDENTIFIER: &str = "io.github.jehicoob.winpad.formatting";
 
 /// Estilos de párrafo: (etiqueta, etiqueta del menú = nivel de título; 0 = texto normal).
-pub const PARAGRAPH_STYLES: [(&str, isize); 4] = [
-    ("Texto", 0),
-    ("Título 1", 1),
-    ("Título 2", 2),
-    ("Título 3", 3),
+pub const PARAGRAPH_STYLES: [(Label, isize); 4] = [
+    (strings::body_text, 0),
+    (strings::heading_1, 1),
+    (strings::heading_2, 2),
+    (strings::heading_3, 3),
 ];
 
 pub fn identifiers() -> Retained<NSArray<NSString>> {
@@ -57,13 +67,13 @@ pub fn make_item(identifier: &NSString, mtm: MainThreadMarker) -> Option<Retaine
     if id == STYLE {
         let item =
             NSMenuToolbarItem::initWithItemIdentifier(NSMenuToolbarItem::alloc(mtm), identifier);
-        let menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str("Estilo"));
+        let menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str(strings::style()));
         for (title, level) in PARAGRAPH_STYLES {
             // SAFETY: la acción la atiende el documento por la cadena de respuesta.
             let entry = unsafe {
                 NSMenuItem::initWithTitle_action_keyEquivalent(
                     NSMenuItem::alloc(mtm),
-                    &NSString::from_str(title),
+                    &NSString::from_str(title()),
                     Some(sel!(setParagraphStyle:)),
                     &NSString::new(),
                 )
@@ -73,12 +83,12 @@ pub fn make_item(identifier: &NSString, mtm: MainThreadMarker) -> Option<Retaine
         }
         item.setMenu(&menu);
         item.setShowsIndicator(true);
-        configure(&item, "Estilo", "textformat.size");
+        configure(&item, strings::style(), "textformat.size");
         return Some(Retained::into_super(item));
     }
     let (_, label, symbol, action) = BUTTONS.iter().find(|(button, ..)| *button == id)?;
     let item = NSToolbarItem::initWithItemIdentifier(NSToolbarItem::alloc(mtm), identifier);
-    configure(&item, label, symbol);
+    configure(&item, label(), symbol);
     // SAFETY: acción por la cadena de respuesta (destino nil).
     unsafe { item.setAction(Some(Sel::register(action))) };
     Some(item)

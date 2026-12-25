@@ -11,7 +11,10 @@ mencionar productos ni marcas de terceros en ningún texto: winpad se explica po
   ni marcas de terceros, ni menciones a otros productos.
 - **Texto plano ante todo.** Lo que se ve es lo que se guarda. El formato es Markdown con
   marcas visibles (atenuadas), nunca atributos ocultos.
-- **Interfaz en español**; código e identificadores en inglés.
+- **Interfaz en español e inglés** (2026-12-25): el idioma lo elige macOS o la ventana de
+  ajustes, y vale desde el arranque para que menús y diálogos del sistema coincidan.
+- **Nada sin guardar se pierde** (2026-12-25): al salir no pregunta, conserva. Los archivos solo
+  cambian al guardar.
 
 ## Ventana
 
@@ -23,6 +26,12 @@ mencionar productos ni marcas de terceros en ningún texto: winpad se explica po
   sustituciones automáticas ni corrector continuo.
 - Barra de estado de 24 pt: a la izquierda «Lín. N, col. N · N caracteres»; a la derecha
   «zoom · final de línea · codificación».
+
+## Ajustes (⌘,)
+
+Una sola ventana con controles nativos, sin pestañas ni botón de guardar: idioma, apariencia,
+fuente, zoom inicial, opciones del editor y qué se recupera al abrir. Los cambios se ven al
+momento, salvo el idioma. No hay ajuste de tamaño máximo: por encima de 200 MB se pregunta.
 
 ## Resaltado de Markdown
 

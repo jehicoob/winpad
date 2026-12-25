@@ -4,7 +4,7 @@
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2_foundation::{NSDictionary, NSNumber, NSString, NSUserDefaults};
+use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSString, NSUserDefaults};
 
 const WORD_WRAP: &str = "wordWrap";
 const STATUS_BAR: &str = "showStatusBar";
@@ -82,4 +82,116 @@ pub fn show_marks() -> bool {
 
 pub fn set_show_marks(on: bool) {
     defaults().setBool_forKey(on, &NSString::from_str(SHOW_MARKS));
+}
+
+const LANGUAGE: &str = "language";
+/// Clave estándar de macOS: idiomas preferidos, aquí solo para winpad.
+const APPLE_LANGUAGES: &str = "AppleLanguages";
+
+/// Idioma elegido (`es`, `en`) o `None` para seguir al sistema.
+pub fn language() -> Option<String> {
+    let code = defaults().stringForKey(&NSString::from_str(LANGUAGE))?;
+    Some(code.to_string())
+}
+
+/// Vale desde el próximo arranque: macOS elige el idioma de una app al abrirla.
+pub fn set_language(code: Option<&str>) {
+    let (own, system) = (
+        NSString::from_str(LANGUAGE),
+        NSString::from_str(APPLE_LANGUAGES),
+    );
+    let Some(code) = code else {
+        defaults().removeObjectForKey(&own);
+        defaults().removeObjectForKey(&system);
+        return;
+    };
+    let code = NSString::from_str(code);
+    let list = NSArray::from_slice(&[&*code]);
+    // SAFETY: NSString y NSArray de NSString son valores admitidos por NSUserDefaults.
+    unsafe {
+        defaults().setObject_forKey(Some(&code), &own);
+        defaults().setObject_forKey(Some(&list), &system);
+    }
+}
+
+/// Apariencia de la app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Theme {
+    System,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    pub const ALL: [Theme; 3] = [Theme::System, Theme::Light, Theme::Dark];
+
+    fn key(self) -> &'static str {
+        match self {
+            Theme::System => "system",
+            Theme::Light => "light",
+            Theme::Dark => "dark",
+        }
+    }
+}
+
+const THEME: &str = "theme";
+
+pub fn theme() -> Theme {
+    let saved = defaults()
+        .stringForKey(&NSString::from_str(THEME))
+        .map(|key| key.to_string());
+    Theme::ALL
+        .into_iter()
+        .find(|theme| saved.as_deref() == Some(theme.key()))
+        .unwrap_or(Theme::System)
+}
+
+pub fn set_theme(theme: Theme) {
+    let value = NSString::from_str(theme.key());
+    // SAFETY: NSString es un valor admitido por NSUserDefaults.
+    unsafe { defaults().setObject_forKey(Some(&value), &NSString::from_str(THEME)) };
+}
+
+/// Vuelve a la monoespaciada del sistema.
+pub fn reset_font() {
+    defaults().removeObjectForKey(&NSString::from_str(FONT_NAME));
+    defaults().removeObjectForKey(&NSString::from_str(FONT_SIZE));
+}
+
+const INITIAL_ZOOM: &str = "initialZoom";
+pub const INITIAL_ZOOMS: [u32; 6] = [75, 100, 125, 150, 175, 200];
+
+/// Zoom de las pestañas nuevas y de «Restaurar zoom».
+pub fn initial_zoom() -> u32 {
+    let saved = defaults().integerForKey(&NSString::from_str(INITIAL_ZOOM));
+    INITIAL_ZOOMS
+        .into_iter()
+        .find(|zoom| isize::try_from(*zoom) == Ok(saved))
+        .unwrap_or(100)
+}
+
+pub fn set_initial_zoom(zoom: u32) {
+    if let Ok(zoom) = isize::try_from(zoom) {
+        defaults().setInteger_forKey(zoom, &NSString::from_str(INITIAL_ZOOM));
+    }
+}
+
+const ASK_ON_QUIT: &str = "askOnQuit";
+/// Clave estándar de macOS: restaurar las ventanas de esta app al volver a abrirla, aunque
+/// el ajuste general del sistema sea cerrarlas.
+const KEEPS_WINDOWS: &str = "NSQuitAlwaysKeepsWindows";
+
+/// Recuperar las pestañas de la última vez, incluido lo no guardado (por defecto, sí).
+pub fn restore_session() -> bool {
+    !defaults().boolForKey(&NSString::from_str(ASK_ON_QUIT))
+}
+
+pub fn set_restore_session(on: bool) {
+    defaults().setBool_forKey(!on, &NSString::from_str(ASK_ON_QUIT));
+    sync_window_restoration();
+}
+
+/// Traslada el ajuste a la clave de macOS; se llama también al arrancar.
+pub fn sync_window_restoration() {
+    defaults().setBool_forKey(restore_session(), &NSString::from_str(KEEPS_WINDOWS));
 }

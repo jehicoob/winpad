@@ -3,7 +3,12 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>es</string>
+	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>es</string>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>winpad</string>
 	<key>CFBundleExecutable</key>
@@ -29,7 +34,7 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
-	<string>Código abierto · MIT o Apache-2.0</string>
+	<string>Open source · MIT or Apache-2.0</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSSupportsAutomaticTermination</key>
@@ -40,7 +45,7 @@
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>Texto sin formato</string>
+			<string>Plain Text</string>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>LSHandlerRank</key>
@@ -54,7 +59,7 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>Cualquier archivo</string>
+			<string>Any File</string>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>LSHandlerRank</key>

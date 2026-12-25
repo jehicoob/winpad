@@ -20,3 +20,7 @@ objc2-foundation = "0.3"
 
 [lints]
 workspace = true
+
+[features]
+# Prueba la app de verdad por dentro (scripts/selftest.sh). Las releases no la incluyen.
+selftest = []

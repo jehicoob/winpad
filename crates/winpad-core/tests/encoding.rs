@@ -1,3 +1,4 @@
+use winpad_core::Lang;
 use winpad_core::encoding::{Encoding, decode, encode};
 
 #[test]
@@ -85,7 +86,7 @@ fn unmappable_character_is_an_error_not_silent_loss() {
     let err = encode("uno\ndos 😀", Encoding::Windows1252).unwrap_err();
     assert_eq!(err.character, '😀');
     assert_eq!(err.line, 2);
-    assert!(err.to_string().contains("línea 2"));
+    assert!(err.message(Lang::Es).contains("línea 2"));
 }
 
 #[test]

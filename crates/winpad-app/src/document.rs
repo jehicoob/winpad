@@ -8,36 +8,41 @@ use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject, ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAlert, NSAlertStyle, NSDocument, NSDocumentChangeType, NSDocumentController, NSFontManager,
-    NSMenuItem, NSPrintOperation, NSSavePanel, NSTextDelegate, NSTextField, NSTextInputClient,
-    NSTextStorage, NSTextStorageDelegate, NSTextStorageEditActions, NSTextView, NSTextViewDelegate,
-    NSToolbar, NSToolbarDelegate, NSToolbarItem, NSWindowController,
+    NSAlert, NSAlertStyle, NSDocument, NSDocumentChangeType, NSDocumentController, NSMenuItem,
+    NSPrintOperation, NSSavePanel, NSTextDelegate, NSTextField, NSTextInputClient, NSTextStorage,
+    NSTextStorageDelegate, NSTextStorageEditActions, NSTextView, NSTextViewDelegate, NSToolbar,
+    NSToolbarDelegate, NSToolbarItem, NSWindowController,
 };
 use objc2_foundation::{
-    NSArray, NSData, NSDate, NSDateFormatter, NSDateFormatterStyle, NSDictionary, NSError,
-    NSLocalizedDescriptionKey, NSLocalizedFailureReasonErrorKey,
+    NSArray, NSCocoaErrorDomain, NSData, NSDate, NSDateFormatter, NSDateFormatterStyle,
+    NSDictionary, NSError, NSLocalizedDescriptionKey, NSLocalizedFailureReasonErrorKey,
     NSLocalizedRecoverySuggestionErrorKey, NSNotification, NSObject, NSObjectProtocol, NSPoint,
-    NSRange, NSRect, NSSize, NSString,
+    NSRange, NSRect, NSSize, NSString, NSUUID, NSUserCancelledError,
 };
-use winpad_core::document::MAX_FILE_BYTES;
 use winpad_core::markdown::{self, Block, Edit, Inline};
-use winpad_core::{Encoding, LineEnding, position};
+use winpad_core::{Draft, Encoding, LineEnding, LineIndex};
 
 use crate::editor::Editor;
 use crate::highlight::{self, Mode};
-use crate::{settings, toolbar};
+use crate::{drafts, settings, strings, toolbar};
 
 /// Final de línea de los documentos nuevos y de los archivos sin saltos de línea.
 const DEFAULT_LINE_ENDING: LineEnding = LineEnding::Lf;
 const ERROR_DOMAIN: &str = "io.github.jehicoob.winpad";
 /// Nombre con el que AppKit guarda el tamaño y la posición de la ventana.
 const WINDOW_FRAME_NAME: &str = "winpad.document";
+/// A partir de aquí winpad pregunta antes de abrir.
+const LARGE_FILE_BYTES: usize = 200 * 1024 * 1024;
+/// Hasta aquí se aplica el formato Markdown; un archivo mayor se ve como texto sin más.
+const MARKDOWN_MAX_BYTES: usize = 2 * 1024 * 1024;
 
 pub struct State {
     /// Texto cargado, hasta que existe el editor (después, el texto vive en el editor).
     pending_text: String,
     encoding: Encoding,
     line_ending: LineEnding,
+    /// Demasiado grande para el formato Markdown.
+    plain: bool,
     /// Avisos de carga que se muestran al abrir la ventana.
     warnings: Vec<String>,
 }
@@ -48,6 +53,7 @@ impl Default for State {
             pending_text: String::new(),
             encoding: Encoding::Utf8,
             line_ending: DEFAULT_LINE_ENDING,
+            plain: false,
             warnings: Vec::new(),
         }
     }
@@ -57,10 +63,19 @@ impl Default for State {
 pub struct Ivars {
     state: RefCell<State>,
     editor: RefCell<Option<Editor>>,
+    /// Inicios de línea del texto del editor, al día con cada edición.
+    lines: RefCell<LineIndex>,
+    /// Codificación pedida en «Reabrir con codificación», para la próxima lectura.
+    reopen_as: Cell<Option<Encoding>>,
     /// La ventana ya se mostró una vez (cursor al inicio y avisos solo la primera).
     shown: Cell<bool>,
     /// Párrafos (posición, longitud) que muestran sus marcas en la vista «Formateado».
     revealed: Cell<(usize, usize)>,
+    /// Nombre de su copia de recuperación; se elige la primera vez que hace falta.
+    draft_id: RefCell<Option<String>>,
+    /// Sube con cada cambio, para saber si la copia está al día.
+    revision: Cell<u64>,
+    draft_revision: Cell<u64>,
     /// Hay un restyle explícito en curso (el delegado del almacenamiento no lo repite).
     restyling: Cell<bool>,
 }
@@ -113,9 +128,8 @@ define_class!(
                 Err(err) => {
                     set_error(
                         out_error,
-                        &err.to_string(),
-                        "El archivo no se ha modificado. Elige otra codificación en Formato › \
-                         Codificación al guardar (por ejemplo, UTF-8) y vuelve a guardar.",
+                        &err.message(strings::lang()),
+                        strings::encode_suggestion(),
                     );
                     std::ptr::null_mut()
                 }
@@ -189,7 +203,11 @@ define_class!(
                     Retained::autorelease_return(operation)
                 }
                 None => {
-                    set_error(out_error, "No hay nada que imprimir.", "Abre o escribe un documento.");
+                    set_error(
+                        out_error,
+                        strings::nothing_to_print(),
+                        strings::nothing_to_print_hint(),
+                    );
                     std::ptr::null_mut()
                 }
             }
@@ -211,8 +229,19 @@ define_class!(
                 std::mem::replace(&mut state.encoding, encoding) != encoding
             };
             if changed {
+                self.touch();
                 self.updateChangeCount(NSDocumentChangeType::ChangeDone);
                 self.refresh_status();
+            }
+        }
+
+        // SAFETY: ver arriba. La etiqueta es el índice de `Encoding::ALL`.
+        #[unsafe(method(reopenWithEncoding:))]
+        fn reopen_with_encoding(&self, sender: Option<&NSMenuItem>) {
+            if let Some(encoding) = sender.and_then(|item| usize::try_from(item.tag()).ok())
+                .and_then(Encoding::from_index)
+            {
+                self.reopen(encoding);
             }
         }
 
@@ -229,6 +258,7 @@ define_class!(
                 std::mem::replace(&mut state.line_ending, ending) != ending
             };
             if changed {
+                self.touch();
                 self.updateChangeCount(NSDocumentChangeType::ChangeDone);
                 self.refresh_status();
             }
@@ -274,14 +304,14 @@ define_class!(
         #[unsafe(method(toggleWordWrap:))]
         fn toggle_word_wrap(&self, _sender: Option<&AnyObject>) {
             settings::set_word_wrap(!settings::word_wrap());
-            for_each_document(self.mtm(), |doc| doc.apply_settings());
+            apply_settings_to_all(self.mtm());
         }
 
         // SAFETY: ver arriba. Preferencia global.
         #[unsafe(method(toggleStatusBar:))]
         fn toggle_status_bar(&self, _sender: Option<&AnyObject>) {
             settings::set_status_bar(!settings::status_bar());
-            for_each_document(self.mtm(), |doc| doc.apply_settings());
+            apply_settings_to_all(self.mtm());
         }
 
         // Botón «+» de la barra de pestañas y ⌘T.
@@ -348,42 +378,16 @@ define_class!(
         #[unsafe(method(toggleFormattingMarks:))]
         fn toggle_formatting_marks(&self, _sender: Option<&AnyObject>) {
             settings::set_show_marks(!settings::show_marks());
-            for_each_document(self.mtm(), |doc| doc.restyle_all());
+            for document in documents(self.mtm()) {
+                document.restyle_all();
+            }
         }
 
         // SAFETY: ver arriba. Preferencia global: barra de formato, resaltado y listas.
         #[unsafe(method(toggleMarkdown:))]
         fn toggle_markdown(&self, _sender: Option<&AnyObject>) {
             settings::set_markdown(!settings::markdown());
-            for_each_document(self.mtm(), |doc| doc.apply_settings());
-        }
-
-        // Formato › Fuente…: abre el panel con la fuente actual seleccionada.
-        // SAFETY: ver arriba.
-        #[unsafe(method(showFonts:))]
-        fn show_fonts(&self, _sender: Option<&AnyObject>) {
-            let editor = self.ivars().editor.borrow();
-            let Some(editor) = editor.as_ref() else { return };
-            let manager = NSFontManager::sharedFontManager(self.mtm());
-            manager.setSelectedFont_isMultiple(&editor.base_font(), false);
-            // SAFETY: acción estándar de NSFontManager sin emisor.
-            unsafe { manager.orderFrontFontPanel(None) };
-        }
-
-        // El panel de fuentes cambia la fuente de toda la app (al 100 % de zoom).
-        // SAFETY: firma de `- (void)changeFont:(NSFontManager *)sender`.
-        #[unsafe(method(changeFont:))]
-        fn change_font(&self, sender: Option<&NSFontManager>) {
-            let Some(manager) = sender else { return };
-            let chosen = {
-                let editor = self.ivars().editor.borrow();
-                let Some(editor) = editor.as_ref() else { return };
-                let chosen = manager.convertFont(&editor.base_font());
-                let zoom = f64::from(editor.zoom()) / 100.0;
-                (chosen.fontName().to_string(), chosen.pointSize() / zoom)
-            };
-            settings::set_font(&chosen.0, chosen.1);
-            for_each_document(self.mtm(), |doc| doc.apply_settings());
+            apply_settings_to_all(self.mtm());
         }
 
         // SAFETY: firma de `- (BOOL)validateMenuItem:`.
@@ -402,10 +406,16 @@ define_class!(
         fn did_process_editing(
             &self,
             storage: &NSTextStorage,
-            _mask: NSTextStorageEditActions,
+            mask: NSTextStorageEditActions,
             range: NSRange,
-            _delta: isize,
+            delta: isize,
         ) {
+            if mask.contains(NSTextStorageEditActions::EditedCharacters) {
+                let old_length = range.length.saturating_add_signed(-delta);
+                let new = storage.string().substringWithRange(range).to_string();
+                self.ivars().lines.borrow_mut().replace(range.location, old_length, &new);
+                self.touch();
+            }
             // Durante un restyle explícito (zoom, preferencias, cursor) ya se aplica todo.
             if self.ivars().restyling.get() {
                 return;
@@ -465,6 +475,72 @@ define_class!(
 );
 
 impl WinpadDocument {
+    /// Hay algo nuevo que copiar.
+    fn touch(&self) {
+        let revision = &self.ivars().revision;
+        revision.set(revision.get() + 1);
+    }
+
+    pub fn draft_id(&self) -> String {
+        self.ivars()
+            .draft_id
+            .borrow_mut()
+            .get_or_insert_with(|| NSUUID::new().UUIDString().to_string())
+            .clone()
+    }
+
+    pub fn draft_is_stale(&self) -> bool {
+        self.ivars().revision.get() != self.ivars().draft_revision.get()
+    }
+
+    pub fn mark_draft_saved(&self) {
+        self.ivars().draft_revision.set(self.ivars().revision.get());
+    }
+
+    /// Longitud del texto en unidades UTF-16.
+    pub fn length(&self) -> usize {
+        self.storage().map_or(0, |storage| storage.length())
+    }
+
+    pub fn draft(&self, order: usize) -> Draft {
+        let path = self.fileURL().and_then(|url| url.path());
+        let path = path.map(|path| path.to_string());
+        let state = self.ivars().state.borrow();
+        Draft {
+            order,
+            encoding: state.encoding,
+            line_ending: state.line_ending,
+            modified: path.as_deref().and_then(drafts::modified),
+            path,
+            text: self.current_text(),
+        }
+    }
+
+    /// Pone en esta pestaña lo que quedó sin guardar en la sesión anterior.
+    pub fn apply_draft(&self, id: String, draft: Draft) {
+        let own_file = self.fileURL().is_some();
+        let changed_outside =
+            own_file && draft.path.as_deref().and_then(drafts::modified) != draft.modified;
+        {
+            let mut state = self.ivars().state.borrow_mut();
+            state.encoding = draft.encoding;
+            state.line_ending = draft.line_ending;
+            state.plain = draft.text.len() > MARKDOWN_MAX_BYTES;
+            state.warnings.clear();
+            if changed_outside {
+                state.warnings.push(strings::changed_outside().to_owned());
+            }
+        }
+        *self.ivars().draft_id.borrow_mut() = Some(id);
+        if let Some(editor) = self.ivars().editor.borrow().as_ref() {
+            editor.text_view.setString(&NSString::from_str(&draft.text));
+        }
+        self.updateChangeCount(NSDocumentChangeType::ChangeDone);
+        self.mark_draft_saved();
+        self.refresh_status();
+        self.show_load_warnings();
+    }
+
     /// Avisos de carga (binario, bytes no válidos, finales mezclados) en una hoja.
     fn show_load_warnings(&self) {
         let warnings = std::mem::take(&mut self.ivars().state.borrow_mut().warnings);
@@ -473,9 +549,7 @@ impl WinpadDocument {
         }
         let alert = NSAlert::new(self.mtm());
         alert.setAlertStyle(NSAlertStyle::Warning);
-        alert.setMessageText(&NSString::from_str(
-            "Revisa este archivo antes de guardarlo",
-        ));
+        alert.setMessageText(&NSString::from_str(strings::check_before_saving()));
         alert.setInformativeText(&NSString::from_str(&warnings.join("\n\n")));
         match self.windowForSheet() {
             Some(window) => alert.beginSheetModalForWindow_completionHandler(&window, None),
@@ -486,41 +560,33 @@ impl WinpadDocument {
     }
 
     fn read(&self, data: &NSData, out_error: *mut *mut NSError) -> bool {
-        if data.len() > MAX_FILE_BYTES {
-            set_error(
-                out_error,
-                &format!(
-                    "El archivo ocupa más de {} MB.",
-                    MAX_FILE_BYTES / (1024 * 1024)
-                ),
-                "winpad está pensado para archivos de texto; no abre archivos tan grandes.",
-            );
+        // «Revertir» vuelve a leer un archivo que ya aceptaste.
+        let first_time = self.ivars().editor.borrow().is_none();
+        if first_time && data.len() > LARGE_FILE_BYTES && !self.confirm_large_file(data.len()) {
+            set_cancelled(out_error);
             return false;
         }
-        let loaded = winpad_core::load(&data.to_vec(), DEFAULT_LINE_ENDING);
+        // SAFETY: `data` no cambia mientras se lee; así no se duplica un archivo grande.
+        let bytes = unsafe { data.as_bytes_unchecked() };
+        let loaded = match self.ivars().reopen_as.take() {
+            Some(encoding) => winpad_core::load_as(bytes, encoding, DEFAULT_LINE_ENDING),
+            None => winpad_core::load(bytes, DEFAULT_LINE_ENDING),
+        };
         let mut warnings = Vec::new();
         if loaded.looks_binary {
-            warnings.push(
-                "Parece un archivo binario, no de texto. Guardarlo desde winpad puede dañarlo."
-                    .to_owned(),
-            );
+            warnings.push(strings::looks_binary().to_owned());
         }
         if loaded.lossy {
-            warnings.push(format!(
-                "Contiene bytes que no son válidos en {}: se muestran como «\u{FFFD}» y se perderán si lo guardas.",
-                loaded.encoding.label()
-            ));
+            warnings.push(strings::lossy(loaded.encoding.label(strings::lang())));
         }
         if loaded.mixed_line_endings {
-            warnings.push(format!(
-                "Tiene finales de línea mezclados: al guardarlo, todos pasarán a {}.",
-                loaded.line_ending.label()
-            ));
+            warnings.push(strings::mixed_line_endings(loaded.line_ending.label()));
         }
         {
             let mut state = self.ivars().state.borrow_mut();
             state.encoding = loaded.encoding;
             state.line_ending = loaded.line_ending;
+            state.plain = data.len() > MARKDOWN_MAX_BYTES;
             state.warnings = warnings;
             state.pending_text = loaded.text;
         }
@@ -536,6 +602,53 @@ impl WinpadDocument {
         true
     }
 
+    fn confirm_large_file(&self, bytes: usize) -> bool {
+        self.confirm(
+            &strings::large_file(bytes / (1024 * 1024)),
+            strings::large_file_info(),
+            strings::open_anyway(),
+        )
+    }
+
+    /// Pregunta con un botón de acción y «Cancelar».
+    fn confirm(&self, message: &str, info: &str, action: &str) -> bool {
+        let alert = NSAlert::new(self.mtm());
+        alert.setMessageText(&NSString::from_str(message));
+        alert.setInformativeText(&NSString::from_str(info));
+        alert.addButtonWithTitle(&NSString::from_str(action));
+        alert.addButtonWithTitle(&NSString::from_str(strings::cancel()));
+        alert.runModal() == objc2_app_kit::NSAlertFirstButtonReturn
+    }
+
+    /// Vuelve a leer el archivo del disco con otra codificación.
+    fn reopen(&self, encoding: Encoding) {
+        let (Some(url), Some(kind)) = (self.fileURL(), self.fileType()) else {
+            return;
+        };
+        if self.isDocumentEdited()
+            && !self.confirm(
+                strings::discard_changes(),
+                strings::discard_changes_info(),
+                strings::discard_and_reopen(),
+            )
+        {
+            return;
+        }
+        self.ivars().reopen_as.set(Some(encoding));
+        match self.revertToContentsOfURL_ofType_error(&url, &kind) {
+            Ok(()) => self.show_load_warnings(),
+            Err(error) => {
+                self.ivars().reopen_as.set(None);
+                self.presentError(&error);
+            }
+        }
+    }
+
+    /// El formato Markdown está activado y el archivo no es demasiado grande para él.
+    fn markdown(&self) -> bool {
+        settings::markdown() && !self.ivars().state.borrow().plain
+    }
+
     fn validate(&self, item: &NSMenuItem) -> bool {
         let action = item.action();
         let state = self.ivars().state.borrow();
@@ -549,6 +662,10 @@ impl WinpadDocument {
         if action == Some(sel!(setEncoding:)) {
             checked(usize::try_from(item.tag()).ok() == Some(state.encoding.index()));
             return true;
+        }
+        if action == Some(sel!(reopenWithEncoding:)) {
+            checked(usize::try_from(item.tag()).ok() == Some(state.encoding.index()));
+            return self.fileURL().is_some();
         }
         if action == Some(sel!(setLineEnding:)) {
             checked(usize::try_from(item.tag()).ok() == Some(state.line_ending.index()));
@@ -569,10 +686,10 @@ impl WinpadDocument {
         }
         if action == Some(sel!(toggleFormattingMarks:)) {
             checked(settings::show_marks());
-            return settings::markdown();
+            return self.markdown();
         }
         if is_formatting_action(action) {
-            return settings::markdown() && self.ivars().editor.borrow().is_some();
+            return self.markdown() && self.ivars().editor.borrow().is_some();
         }
         if is_own_action(action) {
             return self.ivars().editor.borrow().is_some();
@@ -594,7 +711,7 @@ impl WinpadDocument {
         if let Some(editor) = self.ivars().editor.borrow().as_ref() {
             editor.set_word_wrap(settings::word_wrap());
             editor.set_status_visible(settings::status_bar());
-            editor.set_toolbar_visible(settings::markdown());
+            editor.set_toolbar_visible(self.markdown());
             editor.apply_zoom();
         }
         self.restyle_all();
@@ -634,7 +751,7 @@ impl WinpadDocument {
         let reveal = self.caret_paragraphs(&editor.text_view);
         self.ivars().revealed.set((reveal.location, reveal.length));
         let mode = Mode {
-            markdown: settings::markdown(),
+            markdown: self.markdown(),
             hide_marks: !settings::show_marks(),
             reveal,
         };
@@ -661,7 +778,7 @@ impl WinpadDocument {
     /// Vista «Formateado»: al mover el cursor a otra línea, esa línea muestra sus marcas y
     /// la anterior vuelve a ocultarlas.
     fn reveal_caret_lines(&self) {
-        if !settings::markdown() || settings::show_marks() {
+        if !self.markdown() || settings::show_marks() {
             return;
         }
         let Some(storage) = self.storage() else {
@@ -692,7 +809,7 @@ impl WinpadDocument {
         let Some(editor) = editor.as_ref() else {
             return;
         };
-        if !settings::markdown() {
+        if !self.markdown() {
             return;
         }
         let text = editor.text_view.string().to_string();
@@ -707,7 +824,7 @@ impl WinpadDocument {
 
     /// Return en una lista (con el formato Markdown activado).
     fn handle_command(&self, text_view: &NSTextView, command: Sel) -> bool {
-        if command != sel!(insertNewline:) || !settings::markdown() {
+        if command != sel!(insertNewline:) || !self.markdown() {
             return false;
         }
         let selection = text_view.selectedRange();
@@ -730,21 +847,20 @@ impl WinpadDocument {
         let Some(editor) = editor.as_ref() else {
             return;
         };
-        let string = editor.text_view.string();
-        let caret = editor.text_view.selectedRange();
-        let location = caret.location.min(string.length());
-        let before = string.substringToIndex(location).to_string();
-        let (line, col) = position::line_col(&before, usize::MAX);
+        let length = editor.text_view.string().length();
+        let caret = editor.text_view.selectedRange().location.min(length);
+        // Durante una edición el índice puede ir un paso por detrás; el aviso siguiente lo corrige.
+        let Ok(lines) = self.ivars().lines.try_borrow() else {
+            return;
+        };
+        let (line, col) = lines.line_col(caret);
         let state = self.ivars().state.borrow();
-        let left = format!(
-            "Lín. {line}, col. {col}   ·   {} caracteres",
-            string.length()
-        );
+        let left = strings::status(line, col, length);
         let right = format!(
             "{} %   ·   {}   ·   {}",
             editor.zoom(),
             state.line_ending.label(),
-            state.encoding.label()
+            state.encoding.label(strings::lang())
         );
         editor.set_status(&left, &right);
     }
@@ -755,18 +871,17 @@ impl WinpadDocument {
             return;
         };
         let mtm = self.mtm();
-        let text = editor.text_view.string().to_string();
-        let lines = position::line_count(&text);
         let caret = editor.text_view.selectedRange().location;
-        let current = position::line_col(&text, caret).0;
+        let (lines, current) = {
+            let index = self.ivars().lines.borrow();
+            (index.count(), index.line_col(caret).0)
+        };
 
         let alert = NSAlert::new(mtm);
-        alert.setMessageText(&NSString::from_str("Ir a la línea"));
-        alert.setInformativeText(&NSString::from_str(&format!(
-            "Número de línea (1–{lines}):"
-        )));
-        alert.addButtonWithTitle(&NSString::from_str("Ir"));
-        alert.addButtonWithTitle(&NSString::from_str("Cancelar"));
+        alert.setMessageText(&NSString::from_str(strings::go_to_line()));
+        alert.setInformativeText(&NSString::from_str(&strings::line_number(lines)));
+        alert.addButtonWithTitle(&NSString::from_str(strings::go()));
+        alert.addButtonWithTitle(&NSString::from_str(strings::cancel()));
         let field = NSTextField::initWithFrame(
             NSTextField::alloc(mtm),
             NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(220.0, 24.0)),
@@ -778,7 +893,7 @@ impl WinpadDocument {
             return;
         }
         let requested = field.stringValue().to_string().trim().parse::<usize>().ok();
-        match requested.and_then(|line| position::line_start(&text, line)) {
+        match requested.and_then(|line| self.ivars().lines.borrow().start(line)) {
             Some(offset) => {
                 let range = NSRange::new(offset, 0);
                 editor.text_view.setSelectedRange(range);
@@ -786,10 +901,8 @@ impl WinpadDocument {
             }
             None => {
                 let warning = NSAlert::new(mtm);
-                warning.setMessageText(&NSString::from_str("Esa línea no existe"));
-                warning.setInformativeText(&NSString::from_str(&format!(
-                    "El documento tiene {lines} líneas."
-                )));
+                warning.setMessageText(&NSString::from_str(strings::no_such_line()));
+                warning.setInformativeText(&NSString::from_str(&strings::line_total(lines)));
                 warning.runModal();
             }
         }
@@ -836,20 +949,24 @@ fn is_own_action(action: Option<Sel>) -> bool {
         sel!(zoomIn:),
         sel!(zoomOut:),
         sel!(resetZoom:),
-        sel!(showFonts:),
     ]
     .iter()
     .any(|own| Some(*own) == action)
 }
 
-fn for_each_document(mtm: MainThreadMarker, f: impl Fn(&WinpadDocument)) {
-    for document in NSDocumentController::sharedDocumentController(mtm)
+/// Los documentos abiertos, en orden.
+pub fn documents(mtm: MainThreadMarker) -> Vec<Retained<WinpadDocument>> {
+    NSDocumentController::sharedDocumentController(mtm)
         .documents()
         .iter()
-    {
-        if let Ok(document) = document.downcast::<WinpadDocument>() {
-            f(&document);
-        }
+        .filter_map(|document| document.downcast().ok())
+        .collect()
+}
+
+/// Aplica los ajustes a todas las pestañas abiertas.
+pub fn apply_settings_to_all(mtm: MainThreadMarker) {
+    for document in documents(mtm) {
+        document.apply_settings();
     }
 }
 
@@ -867,6 +984,19 @@ fn date_time_stamp() -> String {
         time.stringFromDate(&now),
         date.stringFromDate(&now)
     )
+}
+
+/// El usuario canceló: AppKit no muestra ningún mensaje con este error.
+fn set_cancelled(out_error: *mut *mut NSError) {
+    if out_error.is_null() {
+        return;
+    }
+    // SAFETY: dominio del sistema sin userInfo; puntero válido que pasa AppKit.
+    unsafe {
+        let error =
+            NSError::errorWithDomain_code_userInfo(NSCocoaErrorDomain, NSUserCancelledError, None);
+        *out_error = Retained::autorelease_ptr(error);
+    }
 }
 
 /// Rellena el parámetro `error:` de AppKit con un mensaje para el usuario.

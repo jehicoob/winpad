@@ -1,4 +1,4 @@
-use winpad_core::{Encoding, LineEnding, load, save};
+use winpad_core::{Encoding, LineEnding, load, load_as, save};
 
 #[test]
 fn unchanged_file_saves_byte_for_byte() {
@@ -43,4 +43,34 @@ fn changing_encoding_and_line_ending_on_save() {
         save(&doc.text, Encoding::Utf16Le, LineEnding::Lf).unwrap(),
         b"\xFF\xFE\xF1\0\n\0"
     );
+}
+
+#[test]
+fn reopening_with_another_encoding_recovers_the_text() {
+    // «ñ» en UTF-8 leído como Windows-1252 se ve mal; con UTF-8 se recupera.
+    let bytes = "año".as_bytes();
+    assert_eq!(
+        load_as(bytes, Encoding::Windows1252, LineEnding::Lf).text,
+        "aÃ±o"
+    );
+    let right = load_as(bytes, Encoding::Utf8, LineEnding::Lf);
+    assert_eq!((right.text.as_str(), right.lossy), ("año", false));
+}
+
+#[test]
+fn reopening_with_the_wrong_encoding_warns_about_lost_bytes() {
+    assert!(load_as(b"a\xF1o", Encoding::Utf8, LineEnding::Lf).lossy);
+}
+
+#[test]
+fn reopening_drops_the_byte_order_mark_and_saves_it_back() {
+    for encoding in [Encoding::Utf8Bom, Encoding::Utf16Le, Encoding::Utf16Be] {
+        let bytes = save("hola\n", encoding, LineEnding::Lf).unwrap();
+        let loaded = load_as(&bytes, encoding, LineEnding::Lf);
+        assert_eq!(loaded.text, "hola\n");
+        assert_eq!(
+            save(&loaded.text, encoding, loaded.line_ending).unwrap(),
+            bytes
+        );
+    }
 }
